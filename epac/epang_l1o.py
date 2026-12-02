@@ -10,9 +10,14 @@ alignment and the fold's sequences are placed with EPA-ng; the EPA-ng edges are
 remapped to B= by leaf bipartition. All placements are kept
 (--filter-acc-lwr 0.99999 --filter-max 100000) to recover the full LWR mass.
 """
-import os, sys, re, json, glob, random, signal, subprocess, shutil, time
+import os, sys, re, json, glob, random, subprocess, shutil, time
 sys.setrecursionlimit(200000)
 from .ete2 import Tree
+from .config import EXIT_KILLED, was_killed
+
+class EpangKilled(RuntimeError):
+    """EPA-ng was killed by SIGKILL, which is how an out-of-memory kill looks."""
+
 
 # epa-ng resolved from PATH (provided by the sativa.yaml conda env); overridable
 # via SATIVA_EPANG_BIN.
@@ -881,11 +886,10 @@ def parse_fold_selection(spec, ids):
 
 
 def l1o_exit_code(placed, wanted, failures):
-    """Exit status of -stage loo-place: 137 when EPA-ng was killed by SIGKILL, which is how an
-    out-of-memory kill looks, so that a workflow manager can retry with more memory."""
+    """Exit status of -stage loo-place: EXIT_KILLED when EPA-ng was killed in any fold, 1 otherwise."""
     if placed == wanted:
         return 0
-    return 137 if any(rc == -signal.SIGKILL for _, rc in failures) else 1
+    return EXIT_KILLED if any(was_killed(rc) for _, rc in failures) else 1
 
 
 def place_l1o_tasks(taskdir, threads=1, jobs=None, log=None, folds=None, failures=None):
@@ -1106,7 +1110,11 @@ def run_epang_l1o(refjson_tree_str, refaln_path, reftree_path, raxml_outdir,
     emit_l1o_tasks(refjson_tree_str, refaln_path, reftree_path, raxml_outdir, workdir,
                    folds=folds, log=log)
     t_place = time.time()
-    place_l1o_tasks(workdir, threads=threads, log=log)
+    failures = []
+    place_l1o_tasks(workdir, threads=threads, log=log, failures=failures)
+    killed = [fold for fold, rc in failures if was_killed(rc)]
+    if killed:
+        raise EpangKilled("EPA-ng was killed in %d of %d folds" % (len(killed), folds))
     t_collect = time.time()
     placements = collect_l1o_tasks(workdir, refjson_tree_str, log=log)
 
@@ -1114,10 +1122,6 @@ def run_epang_l1o(refjson_tree_str, refaln_path, reftree_path, raxml_outdir,
          % (t_place - t_prep, t_collect - t_place, time.time() - t_collect,
             time.time() - t_start))
     return placements
-
-
-class EpangKilled(RuntimeError):
-    """EPA-ng was killed by SIGKILL, which is how an out-of-memory kill looks."""
 
 
 def run_epang_final(reftree_path, refaln_path, raxml_outdir, workdir, threads=1, log=None):
@@ -1162,7 +1166,7 @@ def run_epang_final(reftree_path, refaln_path, raxml_outdir, workdir, threads=1,
     r = subprocess.run(cmd, capture_output=True, text=True)
     jpf = os.path.join(workdir, "epa_result.jplace")
     if r.returncode != 0 or not os.path.isfile(jpf):
-        failure = EpangKilled if r.returncode == -signal.SIGKILL else RuntimeError
+        failure = EpangKilled if was_killed(r.returncode) else RuntimeError
         raise failure("EPA-ng final placement failed: " + (r.stderr[-300:] if r.stderr else "no jplace"))
     _log("%d suspects re-placed (model %s)" % (len(query_seqs), os.path.basename(model)))
     return jpf

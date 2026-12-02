@@ -111,7 +111,8 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(EpacConfig.subprocess_exit_code(-9), 137)
         self.assertEqual(EpacConfig.subprocess_exit_code(-6), 13)
         self.assertEqual(EpacConfig.subprocess_exit_code(1), 13)
-        self.assertEqual(EpacConfig.subprocess_exit_code(137), 13)
+        self.assertEqual(EpacConfig.subprocess_exit_code(137), 137)
+        self.assertEqual(EpacConfig.subprocess_exit_code(0), 13)
 
     def test_exit_fatal_error_code(self):
         cfg = EpacConfig(self.get_default_namespace())

@@ -5,14 +5,13 @@ import os
 import time
 import glob
 import shutil
-import signal
 import multiprocessing
 from operator import itemgetter
 from subprocess import call
 
 from epac.ete2 import Tree, SeqGroup
 from epac.argparse import ArgumentParser,RawDescriptionHelpFormatter
-from epac.config import SativaConfig,EpacConfig
+from epac.config import SativaConfig,EpacConfig,EXIT_KILLED
 from epac.raxml_util import RaxmlWrapper, FileUtils
 from epac.json_util import RefJsonParser, RefJsonChecker, EpaJsonParser
 from epac.taxonomy_util import TaxCode, Taxonomy
@@ -451,11 +450,14 @@ class LeaveOneTest:
             # SATIVA from 0.88/0.84 to 0.98/0.90 recall/precision, for about 2.7x
             # the placement time, which still leaves a 6x margin over RAxML.
             folds = int(os.environ.get("SATIVA_EPANG_FOLDS", "25"))
-            placements = run_epang_l1o(
-                self.refjson.jdata["tree"], self.refalign_fname, self.reftree_fname,
-                self.cfg.raxml_outdir,
-                os.path.join(self.cfg.raxml_outdir, "epang_" + job_name),
-                folds=folds, threads=self.cfg.num_threads, log=self.cfg.log)
+            try:
+                placements = run_epang_l1o(
+                    self.refjson.jdata["tree"], self.refalign_fname, self.reftree_fname,
+                    self.cfg.raxml_outdir,
+                    os.path.join(self.cfg.raxml_outdir, "epang_" + job_name),
+                    folds=folds, threads=self.cfg.num_threads, log=self.cfg.log)
+            except EpangKilled as e:
+                self.cfg.exit_fatal_error(str(e), EXIT_KILLED)
         
         seq_count = 0
         l1out_ass = {}
@@ -661,7 +663,7 @@ class LeaveOneTest:
             except EpangKilled as e:
                 # Falling back would hide a kill that more memory fixes, and the output would
                 # silently lack the confirmation step.
-                self.cfg.exit_fatal_error(str(e), EpacConfig.subprocess_exit_code(-signal.SIGKILL))
+                self.cfg.exit_fatal_error(str(e), EXIT_KILLED)
             except Exception as e:
                 config.log.warning("Final EPA confirmation step failed (%s); keeping leave-one-out mislabels.\n", e)
                 self.mislabels = l1out_mislabels

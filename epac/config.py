@@ -14,6 +14,16 @@ import configparser
 
 from epac.version import SATIVA_BUILD,SATIVA_RELEASE_DATE,SATIVA_RAXML_VER,SATIVA_EPANG_BUILD
 
+# Exit status of a child killed by SIGKILL, which is how an out-of-memory kill looks; a workflow
+# manager can then retry with more memory.
+EXIT_KILLED = 128 + signal.SIGKILL
+
+
+def was_killed(returncode):
+    """True for SIGKILL as Python reports it (-9) and as a wrapper script or container runtime
+    reports it (137)."""
+    return returncode in (-signal.SIGKILL, EXIT_KILLED)
+
 class DefaultedConfigParser(configparser.ConfigParser):
     def get_param(self, section, option, ctype=str, default=None):
         if default is None:
@@ -282,9 +292,8 @@ Placement by EPA-ng (Barbera et al. 2019). Fork: https://github.com/Aaramis/sati
 
     @staticmethod
     def subprocess_exit_code(returncode):
-        """Exit status for a failed child: 137 when it was killed by SIGKILL, which is how an
-        out-of-memory kill looks, so that a workflow manager can retry with more memory."""
-        return 137 if returncode == -signal.SIGKILL else 13
+        """Exit status for a failed child: EXIT_KILLED if it was killed, 13 otherwise."""
+        return EXIT_KILLED if was_killed(returncode) else 13
 
     def exit_user_error(self, msg=None):
         if msg:
