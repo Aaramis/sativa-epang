@@ -90,6 +90,9 @@ The result does not depend on the split: placing the folds in ten jobs and placi
 one give the same `.mis`, byte for byte. Step 4 reads whatever jplace files it finds, so it
 only needs every fold to have been placed by someone. A job exits non-zero if any fold it
 was given failed, so a broken fold costs that job rather than the whole run.
+When EPA-ng was killed by SIGKILL, which is how an out-of-memory kill looks, the exit
+code is 137, so a workflow manager can retry the job with more memory. The same holds for
+the reference step and for the default single-process run.
 
 Fold size is set by `SATIVA_EPANG_FOLDS` (default 25), so a run of 250,000 sequences with
 the default already places 10,000 of them per fold.
