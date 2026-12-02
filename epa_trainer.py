@@ -512,7 +512,8 @@ class RefTreeBuilder:
         jpf = os.path.join(wd, "epa_result.jplace")
         if proc.returncode != 0 or not os.path.isfile(jpf):
             self.cfg.exit_fatal_error(
-                "EPA-ng failed while labelling the reference branches:\n%s" % proc.stderr[-800:])
+                "EPA-ng failed while labelling the reference branches:\n%s" % proc.stderr[-800:],
+                EpacConfig.subprocess_exit_code(proc.returncode))
         tree = _json.load(open(jpf))["tree"]
         return tree.replace("{", "[&&NHX:B=").replace("}", "]")
 

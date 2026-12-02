@@ -3,6 +3,7 @@
 import os
 import sys
 import glob
+import signal
 import shutil
 import datetime
 import time
@@ -274,10 +275,16 @@ Placement by EPA-ng (Barbera et al. 2019). Fork: https://github.com/Aaramis/sati
         if not self.debug and os.path.isdir(self.temp_dir):
             shutil.rmtree(self.temp_dir, ignore_errors=True)
     
-    def exit_fatal_error(self, msg=None):
+    def exit_fatal_error(self, msg=None, code=13):
         if msg:
             self.log.error(msg)
-        sys.exit(13)    
+        sys.exit(code)    
+
+    @staticmethod
+    def subprocess_exit_code(returncode):
+        """Exit status for a failed child: 137 when it was killed by SIGKILL, which is how an
+        out-of-memory kill looks, so that a workflow manager can retry with more memory."""
+        return 137 if returncode == -signal.SIGKILL else 13
 
     def exit_user_error(self, msg=None):
         if msg:
