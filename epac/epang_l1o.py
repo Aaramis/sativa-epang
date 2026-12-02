@@ -1116,6 +1116,10 @@ def run_epang_l1o(refjson_tree_str, refaln_path, reftree_path, raxml_outdir,
     return placements
 
 
+class EpangKilled(RuntimeError):
+    """EPA-ng was killed by SIGKILL, which is how an out-of-memory kill looks."""
+
+
 def run_epang_final(reftree_path, refaln_path, raxml_outdir, workdir, threads=1, log=None):
     """Pass 2 (confirmation) via EPA-ng, replacing the RAxML `-f v` of run_epa_once.
 
@@ -1158,6 +1162,7 @@ def run_epang_final(reftree_path, refaln_path, raxml_outdir, workdir, threads=1,
     r = subprocess.run(cmd, capture_output=True, text=True)
     jpf = os.path.join(workdir, "epa_result.jplace")
     if r.returncode != 0 or not os.path.isfile(jpf):
-        raise RuntimeError("EPA-ng final placement failed: " + (r.stderr[-300:] if r.stderr else "no jplace"))
+        failure = EpangKilled if r.returncode == -signal.SIGKILL else RuntimeError
+        raise failure("EPA-ng final placement failed: " + (r.stderr[-300:] if r.stderr else "no jplace"))
     _log("%d suspects re-placed (model %s)" % (len(query_seqs), os.path.basename(model)))
     return jpf

@@ -10,10 +10,10 @@ lib_path = os.path.abspath('..')
 sys.path.append(lib_path)
 
 from epac import epang_l1o
-from epac.epang_l1o import MANIFEST_VERSION, l1o_exit_code, place_l1o_tasks
+from epac.epang_l1o import MANIFEST_VERSION, EpangKilled, l1o_exit_code, place_l1o_tasks, run_epang_final
 
 
-class PlaceExitCodeTests(unittest.TestCase):
+class FakeEpangCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
@@ -32,6 +32,8 @@ class PlaceExitCodeTests(unittest.TestCase):
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         epang_l1o.EPANG = path
 
+
+class PlaceExitCodeTests(FakeEpangCase):
     def place(self):
         failures = []
         placed = place_l1o_tasks(self.taskdir, failures=failures)
@@ -57,6 +59,28 @@ class PlaceExitCodeTests(unittest.TestCase):
 
     def test_a_kill_among_other_failures_exits_137(self):
         self.assertEqual(l1o_exit_code(0, 3, [(0, 3), (1, -9), (2, 1)]), 137)
+
+
+class FinalPlacementTests(FakeEpangCase):
+    def run_final(self):
+        tree = os.path.join(self.dir.name, "ref.nwk")
+        with open(tree, "w") as handle:
+            handle.write("((A:1,B:1):1,C:1);\n")
+        aln = os.path.join(self.dir.name, "ref.fasta")
+        with open(aln, "w") as handle:
+            handle.write(">A\nACGT\n>B\nACGA\n>C\nACCA\n>Q\nACGT\n")
+        return run_epang_final(tree, aln, self.dir.name, os.path.join(self.dir.name, "final"))
+
+    def test_killed_epang_raises_epang_killed(self):
+        self.fake_epang("kill -9 $$")
+        with self.assertRaises(EpangKilled):
+            self.run_final()
+
+    def test_other_failure_is_a_plain_runtime_error(self):
+        self.fake_epang("exit 3")
+        with self.assertRaises(RuntimeError) as raised:
+            self.run_final()
+        self.assertNotIsInstance(raised.exception, EpangKilled)
 
 
 if __name__ == '__main__':

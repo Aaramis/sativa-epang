@@ -5,6 +5,7 @@ import os
 import time
 import glob
 import shutil
+import signal
 import multiprocessing
 from operator import itemgetter
 from subprocess import call
@@ -17,6 +18,7 @@ from epac.json_util import RefJsonParser, RefJsonChecker, EpaJsonParser
 from epac.taxonomy_util import TaxCode, Taxonomy
 from epac.classify_util import TaxTreeHelper,TaxClassifyHelper
 import epa_trainer
+from epac.epang_l1o import EpangKilled
 
 DISCLAIMER="""WARNING: The revised taxon name suggested here is not necessarily the one that has priority in nomenclature. 
 Our suggestion should only be taken as indicative of an affiliation to the same group, whose correct name must be determined 
@@ -656,6 +658,10 @@ class LeaveOneTest:
             except SystemExit as e:   # SATIVA calls exit_fatal_error() internally
                 config.log.warning("Final EPA confirmation step exited (%s); keeping leave-one-out mislabels.\n", e)
                 self.mislabels = l1out_mislabels
+            except EpangKilled as e:
+                # Falling back would hide a kill that more memory fixes, and the output would
+                # silently lack the confirmation step.
+                self.cfg.exit_fatal_error(str(e), EpacConfig.subprocess_exit_code(-signal.SIGKILL))
             except Exception as e:
                 config.log.warning("Final EPA confirmation step failed (%s); keeping leave-one-out mislabels.\n", e)
                 self.mislabels = l1out_mislabels
