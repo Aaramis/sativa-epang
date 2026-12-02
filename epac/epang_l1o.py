@@ -13,6 +13,11 @@ remapped to B= by leaf bipartition. All placements are kept
 import os, sys, re, json, glob, random, subprocess, shutil, time
 sys.setrecursionlimit(200000)
 from .ete2 import Tree
+from .config import EXIT_KILLED, was_killed
+
+class EpangKilled(RuntimeError):
+    """EPA-ng was killed by SIGKILL, which is how an out-of-memory kill looks."""
+
 
 # epa-ng resolved from PATH (provided by the sativa.yaml conda env); overridable
 # via SATIVA_EPANG_BIN.
@@ -880,8 +885,17 @@ def parse_fold_selection(spec, ids):
     return sorted(wanted)
 
 
-def place_l1o_tasks(taskdir, threads=1, jobs=None, log=None, folds=None):
+def l1o_exit_code(placed, wanted, failures):
+    """Exit status of -stage loo-place: EXIT_KILLED when EPA-ng was killed in any fold, 1 otherwise."""
+    if placed == wanted:
+        return 0
+    return EXIT_KILLED if any(was_killed(rc) for _, rc in failures) else 1
+
+
+def place_l1o_tasks(taskdir, threads=1, jobs=None, log=None, folds=None, failures=None):
     """Step 2. Run EPA-ng once per fold directory, and return how many were placed.
+
+    A failed fold is appended to `failures`, if given, as (fold id, EPA-ng return code).
 
     Convenience: this is the step a workflow manager takes over, by running
     manifest["command"] in each fold directory itself.
@@ -925,7 +939,10 @@ def place_l1o_tasks(taskdir, threads=1, jobs=None, log=None, folds=None):
             handle.write(proc.stdout or "")
             handle.write(proc.stderr or "")
         if proc.returncode != 0 or not os.path.isfile(os.path.join(wd, "epa_result.jplace")):
-            _log("EPA-ng FAIL fold %d: %s" % (record["id"], (proc.stderr or "")[-300:]))
+            _log("EPA-ng FAIL fold %d (exit %d): %s"
+                 % (record["id"], proc.returncode, (proc.stderr or "")[-300:]))
+            if failures is not None:
+                failures.append((record["id"], proc.returncode))
             return 0
         if os.environ.get("SATIVA_EPANG_DEBUG"):
             # What EPA-ng makes of the model file it was handed. Above 500 taxa SATIVA
@@ -1093,7 +1110,11 @@ def run_epang_l1o(refjson_tree_str, refaln_path, reftree_path, raxml_outdir,
     emit_l1o_tasks(refjson_tree_str, refaln_path, reftree_path, raxml_outdir, workdir,
                    folds=folds, log=log)
     t_place = time.time()
-    place_l1o_tasks(workdir, threads=threads, log=log)
+    failures = []
+    place_l1o_tasks(workdir, threads=threads, log=log, failures=failures)
+    killed = [fold for fold, rc in failures if was_killed(rc)]
+    if killed:
+        raise EpangKilled("EPA-ng was killed in %d of %d folds" % (len(killed), folds))
     t_collect = time.time()
     placements = collect_l1o_tasks(workdir, refjson_tree_str, log=log)
 
@@ -1145,6 +1166,7 @@ def run_epang_final(reftree_path, refaln_path, raxml_outdir, workdir, threads=1,
     r = subprocess.run(cmd, capture_output=True, text=True)
     jpf = os.path.join(workdir, "epa_result.jplace")
     if r.returncode != 0 or not os.path.isfile(jpf):
-        raise RuntimeError("EPA-ng final placement failed: " + (r.stderr[-300:] if r.stderr else "no jplace"))
+        failure = EpangKilled if was_killed(r.returncode) else RuntimeError
+        raise failure("EPA-ng final placement failed: " + (r.stderr[-300:] if r.stderr else "no jplace"))
     _log("%d suspects re-placed (model %s)" % (len(query_seqs), os.path.basename(model)))
     return jpf

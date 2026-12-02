@@ -3,6 +3,7 @@
 import os
 import sys
 import glob
+import signal
 import shutil
 import datetime
 import time
@@ -12,6 +13,16 @@ import multiprocessing
 import configparser
 
 from epac.version import SATIVA_BUILD,SATIVA_RELEASE_DATE,SATIVA_RAXML_VER,SATIVA_EPANG_BUILD
+
+# Exit status of a child killed by SIGKILL, which is how an out-of-memory kill looks; a workflow
+# manager can then retry with more memory.
+EXIT_KILLED = 128 + signal.SIGKILL
+
+
+def was_killed(returncode):
+    """True for SIGKILL as Python reports it (-9) and as a wrapper script or container runtime
+    reports it (137)."""
+    return returncode in (-signal.SIGKILL, EXIT_KILLED)
 
 class DefaultedConfigParser(configparser.ConfigParser):
     def get_param(self, section, option, ctype=str, default=None):
@@ -274,10 +285,15 @@ Placement by EPA-ng (Barbera et al. 2019). Fork: https://github.com/Aaramis/sati
         if not self.debug and os.path.isdir(self.temp_dir):
             shutil.rmtree(self.temp_dir, ignore_errors=True)
     
-    def exit_fatal_error(self, msg=None):
+    def exit_fatal_error(self, msg=None, code=13):
         if msg:
             self.log.error(msg)
-        sys.exit(13)    
+        sys.exit(code)    
+
+    @staticmethod
+    def subprocess_exit_code(returncode):
+        """Exit status for a failed child: EXIT_KILLED if it was killed, 13 otherwise."""
+        return EXIT_KILLED if was_killed(returncode) else 13
 
     def exit_user_error(self, msg=None):
         if msg:

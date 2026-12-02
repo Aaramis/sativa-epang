@@ -107,5 +107,20 @@ class ConfigTests(unittest.TestCase):
         cfg = SativaConfig(args)
         self.check_common_config(cfg)
         
+    def test_subprocess_exit_code(self):
+        self.assertEqual(EpacConfig.subprocess_exit_code(-9), 137)
+        self.assertEqual(EpacConfig.subprocess_exit_code(-6), 13)
+        self.assertEqual(EpacConfig.subprocess_exit_code(1), 13)
+        self.assertEqual(EpacConfig.subprocess_exit_code(137), 137)
+        self.assertEqual(EpacConfig.subprocess_exit_code(0), 13)
+
+    def test_exit_fatal_error_code(self):
+        cfg = EpacConfig(self.get_default_namespace())
+        for code, expected in ((None, 13), (137, 137)):
+            with self.assertRaises(SystemExit) as raised:
+                cfg.exit_fatal_error("test", *([] if code is None else [code]))
+            self.assertEqual(raised.exception.code, expected)
+        os.remove(cfg.log_fname)
+
 if __name__ == '__main__':
     unittest.main()

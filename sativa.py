@@ -11,12 +11,13 @@ from subprocess import call
 
 from epac.ete2 import Tree, SeqGroup
 from epac.argparse import ArgumentParser,RawDescriptionHelpFormatter
-from epac.config import SativaConfig,EpacConfig
+from epac.config import SativaConfig,EpacConfig,EXIT_KILLED
 from epac.raxml_util import RaxmlWrapper, FileUtils
 from epac.json_util import RefJsonParser, RefJsonChecker, EpaJsonParser
 from epac.taxonomy_util import TaxCode, Taxonomy
 from epac.classify_util import TaxTreeHelper,TaxClassifyHelper
 import epa_trainer
+from epac.epang_l1o import EpangKilled
 
 DISCLAIMER="""WARNING: The revised taxon name suggested here is not necessarily the one that has priority in nomenclature. 
 Our suggestion should only be taken as indicative of an affiliation to the same group, whose correct name must be determined 
@@ -449,11 +450,14 @@ class LeaveOneTest:
             # SATIVA from 0.88/0.84 to 0.98/0.90 recall/precision, for about 2.7x
             # the placement time, which still leaves a 6x margin over RAxML.
             folds = int(os.environ.get("SATIVA_EPANG_FOLDS", "25"))
-            placements = run_epang_l1o(
-                self.refjson.jdata["tree"], self.refalign_fname, self.reftree_fname,
-                self.cfg.raxml_outdir,
-                os.path.join(self.cfg.raxml_outdir, "epang_" + job_name),
-                folds=folds, threads=self.cfg.num_threads, log=self.cfg.log)
+            try:
+                placements = run_epang_l1o(
+                    self.refjson.jdata["tree"], self.refalign_fname, self.reftree_fname,
+                    self.cfg.raxml_outdir,
+                    os.path.join(self.cfg.raxml_outdir, "epang_" + job_name),
+                    folds=folds, threads=self.cfg.num_threads, log=self.cfg.log)
+            except EpangKilled as e:
+                self.cfg.exit_fatal_error(str(e), EXIT_KILLED)
         
         seq_count = 0
         l1out_ass = {}
@@ -656,6 +660,10 @@ class LeaveOneTest:
             except SystemExit as e:   # SATIVA calls exit_fatal_error() internally
                 config.log.warning("Final EPA confirmation step exited (%s); keeping leave-one-out mislabels.\n", e)
                 self.mislabels = l1out_mislabels
+            except EpangKilled as e:
+                # Falling back would hide a kill that more memory fixes, and the output would
+                # silently lack the confirmation step.
+                self.cfg.exit_fatal_error(str(e), EXIT_KILLED)
             except Exception as e:
                 config.log.warning("Final EPA confirmation step failed (%s); keeping leave-one-out mislabels.\n", e)
                 self.mislabels = l1out_mislabels
@@ -961,15 +969,16 @@ if __name__ == "__main__":
     # no taxonomy and no config. Running manifest["command"] in each fold directory with
     # your own scheduler does the same thing.
     if args.stage == "loo-place":
-        from epac.epang_l1o import place_l1o_tasks, read_l1o_manifest, parse_fold_selection
+        from epac.epang_l1o import place_l1o_tasks, read_l1o_manifest, parse_fold_selection, l1o_exit_code
         all_ids = [record["id"] for record in read_l1o_manifest(args.taskdir)["folds"]]
         try:
             selected = parse_fold_selection(args.folds, all_ids)
         except ValueError as err:
             print("ERROR: %s\n" % err)
             sys.exit(1)
-        placed = place_l1o_tasks(args.taskdir, threads=args.num_threads, folds=selected)
-        sys.exit(0 if placed == len(selected) else 1)
+        failures = []
+        placed = place_l1o_tasks(args.taskdir, threads=args.num_threads, folds=selected, failures=failures)
+        sys.exit(l1o_exit_code(placed, len(selected), failures))
 
     config = SativaConfig(args)
 
