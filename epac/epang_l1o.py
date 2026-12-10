@@ -353,9 +353,37 @@ def _write_fasta(d, path):
 #                                 (-G 500/n: 31% of the branches at n=1600, 9% at n=5402).
 #   SATIVA_EPANG_PRECISION=<n> -> --precision <n>  decimals in the jplace (default 10); the
 #                                 file is read back by json.load, so its size is our cost.
+#   SATIVA_EPANG_CHUNK=<n>     -> --chunk-size <n> queries EPA-ng reads at a time (default
+#                                 1000 here, 5000 in EPA-ng). EPA-ng sets memory aside for a
+#                                 whole chunk on every branch, about a third of the peak on
+#                                 large trees at 5000, while a chunk of 1000 or less costs no
+#                                 measurable time. Each query is placed on its own, so the
+#                                 placements do not depend on it.
+def epang_chunk_flags():
+    """--chunk-size for every EPA-ng call, see SATIVA_EPANG_CHUNK above."""
+    return ["--chunk-size", os.environ.get("SATIVA_EPANG_CHUNK", "1000")]
+
+
+def with_chunk(args):
+    """EPA-ng arguments written by loo-tasks, with SATIVA_EPANG_CHUNK applied if it is set
+    when the folds are placed. A manifest from 0.10.3 or earlier has no --chunk-size."""
+    chunk = os.environ.get("SATIVA_EPANG_CHUNK")
+    if chunk is None:
+        return list(args)
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a == "--chunk-size":
+            skip = True
+        else:
+            out.append(a)
+    return out + ["--chunk-size", chunk]
+
+
 def epang_placement_flags():
     flags = ["--filter-acc-lwr", os.environ.get("SATIVA_EPANG_ACC_LWR", "0.99999"),
-             "--filter-max", "100000"]
+             "--filter-max", "100000"] + epang_chunk_flags()
     fix_heur = os.environ.get("SATIVA_EPANG_FIX_HEUR")
     dyn_heur = os.environ.get("SATIVA_EPANG_DYN_HEUR")
     if os.environ.get("SATIVA_EPANG_HEUR", "on").lower() in ("off", "no", "0", "false"):
@@ -408,7 +436,7 @@ def _run_self_place(refbip, leaves, aln_by_leaf, reftree_path, model, workdir, t
     _write_fasta({"q_%s" % l: aln_by_leaf[l] for l in leaves}, qry_path)
 
     flags = ["--filter-acc-lwr", os.environ.get("SATIVA_EPANG_ACC_LWR", "1.0"),
-             "--filter-max", keep_max]
+             "--filter-max", keep_max] + epang_chunk_flags()
     # EPA-ng's default heuristic picks the branches to evaluate thoroughly by accumulated
     # preplacement weight. A sequence still present in the tree takes all of that weight on
     # its own branch, so the default would hand back only the branches the mask is about to
@@ -933,7 +961,7 @@ def place_l1o_tasks(taskdir, threads=1, jobs=None, log=None, folds=None, failure
         model_arg = os.path.join(wd, "model") if model == "model" else model
         cmd = [EPANG, "-t", os.path.join(wd, "ref.nwk"), "-s", os.path.join(wd, "ref.fasta"),
                "-q", os.path.join(wd, "query.fasta"), "-m", model_arg,
-               "--outdir", wd, "--redo", "-T", str(fold_threads)] + manifest["epang_args"]
+               "--outdir", wd, "--redo", "-T", str(fold_threads)] + with_chunk(manifest["epang_args"])
         proc = subprocess.run(cmd, capture_output=True, text=True)
         with open(os.path.join(wd, "epang.log"), "w") as handle:
             handle.write(proc.stdout or "")

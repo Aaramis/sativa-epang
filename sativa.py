@@ -823,6 +823,14 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Which folds -stage loo-place should place, so that several runs can
             share one task directory. "0-9,15" names them; "3/10" takes every tenth fold
             starting at the third, which needs no count. Default: all of them.""")
+    parser.add_argument("-epang-chunk", dest="epang_chunk", type=int, default=None,
+            help="""Queries EPA-ng reads at a time, its --chunk-size. A smaller chunk lowers
+            peak memory and does not change the placements. Default: 1000, or
+            SATIVA_EPANG_CHUNK.""")
+    parser.add_argument("-final-model", dest="final_model", default=None,
+            help="""Model for the final confirmation of the suspects, as a RAxML-NG model
+            string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
+            trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
 
     args = parser.parse_args()
     if getattr(args, "show_version", False):
@@ -833,7 +841,22 @@ Run name of the previous (terminated) job must be specified via -n option.""")
         parser.print_help()
         sys.exit()
     check_args(args, parser)
+    set_epang_options(args)
     return args
+
+
+def set_epang_options(args):
+    """-epang-chunk and -final-model go where epac.epang_l1o reads them, the environment,
+    so that they also reach the EPA-ng runs of every stage. Given, they win over the
+    variables."""
+    if args.epang_chunk is not None:
+        if args.epang_chunk < 1:
+            print("ERROR: -epang-chunk must be at least 1\n")
+            sys.exit(1)
+        os.environ["SATIVA_EPANG_CHUNK"] = str(args.epang_chunk)
+    if args.final_model:
+        model = args.final_model
+        os.environ["SATIVA_EPANG_FINAL_MODEL"] = os.path.abspath(model) if os.path.isfile(model) else model
 
 
 def check_args(args, parser):
