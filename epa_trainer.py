@@ -494,7 +494,7 @@ class RefTreeBuilder:
     def epang_branch_labeling(self):
         """The reference tree with `[&&NHX:B=n]` on every branch, numbered by EPA-ng."""
         import json as _json, subprocess as _subprocess
-        from epac.epang_l1o import EPANG, epang_placement_flags
+        from epac.epang_l1o import EPANG, epang_chunk_flags, epang_placement_flags
         wd = self.cfg.tmp_fname("%NAME%_epalbl")
         os.makedirs(wd, exist_ok=True)
         # RAxML takes reference and query in one file; EPA-ng wants them apart, and -s must
@@ -507,7 +507,7 @@ class RefTreeBuilder:
         model = getattr(self.cfg, "user_refmodel", None) or "GTR+G"
         cmd = [EPANG, "-t", self.reftree_bfu_fname, "-s", ref_fname,
                "-q", qry_fname, "-m", model, "--outdir", wd, "--redo",
-               "-T", str(self.cfg.num_threads), "--filter-max", "1"]
+               "-T", str(self.cfg.num_threads), "--filter-max", "1"] + epang_chunk_flags()
         proc = _subprocess.run(cmd, capture_output=True, text=True)
         jpf = os.path.join(wd, "epa_result.jplace")
         if proc.returncode != 0 or not os.path.isfile(jpf):

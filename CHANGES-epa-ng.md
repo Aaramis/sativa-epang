@@ -158,6 +158,26 @@ alignment. Past a few hundred thousand taxa a single instance is the constraint 
 the orchestration, and the budget is better spent on threads inside one placement than on
 concurrent placements (`SATIVA_EPANG_FOLD_JOBS=1`).
 
+### Memory on large references
+
+EPA-ng's peak grows linearly with the number of reference sequences. On GTDB Bacteria 16S,
+re-placing 500 sequences as the confirmation does, it took 243 GB at 100,000 sequences under
+`GTR+FO+I+R10` with EPA-ng's default chunk of 5000. Two settings bring this down:
+
+| At 100,000 sequences | Peak |
+|---|---|
+| `GTR+FO+I+R10`, chunk 5000 | 243 GB |
+| `GTR+FO+I+R10`, chunk 1000 | 204 GB |
+| `GTR+G`, chunk 5000 | 146 GB |
+| `GTR+G`, chunk 1000 | 108 GB |
+
+The chunk is 1000 by default since 0.10.4 and gives the same `.mis`, byte for byte, as 5000
+on full runs at 16,000 and 32,000 sequences, with every stage about a quarter lower.
+`-epang-chunk` changes it. The confirmation model stays the reference's unless
+`-final-model` says otherwise. On the 180 MislabelBench sets, run through nf-core/taxmarker,
+a `GTR+G` confirmation found as many of the injected mislabels as `GTR+FO+I+R10`
+(44.8% against 44.7%) and flagged slightly fewer other sequences.
+
 ## Version
 
 `sativa.py -version` prints it, and so does the banner every run writes. `SATIVA_EPANG_BUILD`
@@ -173,7 +193,8 @@ in `epac/version.py` carries the fork's version and is bumped on every release t
 | `SATIVA_EPANG_HEUR` | `on` | `off` passes `--no-heur` to EPA-ng, which then evaluates every branch, as RAxML does below 1000 taxa. |
 | `SATIVA_EPANG_BLO` | `sliding` | `raxml` passes `--raxml-blo`, RAxML style branch length optimisation. |
 | `SATIVA_EPANG_ACC_LWR` | 0.99999 | Accumulated likelihood weight kept, EPA-ng's `--filter-acc-lwr`. RAxML uses 0.999. See below. |
-| `SATIVA_EPANG_FINAL_MODEL` | from `RAxML_info` | Model for the confirmation pass. |
+| `SATIVA_EPANG_FINAL_MODEL` | from `RAxML_info` | Model for the confirmation pass. `-final-model` sets it from the command line. |
+| `SATIVA_EPANG_CHUNK` | 1000 | Queries EPA-ng reads at a time, its `--chunk-size` (5000 in EPA-ng). `-epang-chunk` sets it from the command line. |
 | `SATIVA_EPANG_BIN` | from `PATH` | EPA-ng binary. |
 | `SATIVA_EPANG_DEBUG` | unset | Logs the model EPA-ng reports and how much likelihood weight the edge remapping drops. |
 | `SATIVA_EPANG_FOLD_JOBS` | up to 4 | Folds placed at once, sharing the thread budget. |
