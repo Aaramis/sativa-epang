@@ -55,6 +55,13 @@ class CommandLineTests(unittest.TestCase):
         out = self.run_sativa("-h").stdout
         self.assertIn("-epang-chunk", out)
         self.assertIn("-final-model", out)
+        self.assertIn("-fold-jobs", out)
+
+    def test_fold_jobs_below_one_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = self.run_sativa("-stage", "loo-place", "-taskdir", d, "-fold-jobs", "0")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("-fold-jobs must be at least 1", proc.stdout)
 
     def test_chunk_below_one_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
@@ -69,8 +76,13 @@ class SetOptionsTests(unittest.TestCase):
         import sativa
         self.sativa = sativa
 
-    def args(self, chunk=None, model=None):
-        return mock.Mock(epang_chunk=chunk, final_model=model)
+    def args(self, chunk=None, model=None, fold_jobs=None):
+        return mock.Mock(epang_chunk=chunk, final_model=model, fold_jobs=fold_jobs)
+
+    def test_fold_jobs_sets_the_variable(self):
+        with mock.patch.dict(os.environ, {"SATIVA_EPANG_FOLD_JOBS": "4"}):
+            self.sativa.set_epang_options(self.args(fold_jobs=1))
+            self.assertEqual(os.environ["SATIVA_EPANG_FOLD_JOBS"], "1")
 
     def test_options_win_over_variables(self):
         with mock.patch.dict(os.environ, {"SATIVA_EPANG_CHUNK": "5000",

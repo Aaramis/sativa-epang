@@ -831,6 +831,10 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Model for the final confirmation of the suspects, as a RAxML-NG model
             string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
             trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
+    parser.add_argument("-fold-jobs", dest="fold_jobs", type=int, default=None,
+            help="""Folds placed at once, each by its own EPA-ng sharing the threads. Each
+            holds the whole reference, so memory grows with it: 1 places one fold at a
+            time, with all the threads. Default: up to 4, or SATIVA_EPANG_FOLD_JOBS.""")
 
     args = parser.parse_args()
     if getattr(args, "show_version", False):
@@ -846,7 +850,7 @@ Run name of the previous (terminated) job must be specified via -n option.""")
 
 
 def set_epang_options(args):
-    """-epang-chunk and -final-model go where epac.epang_l1o reads them, the environment,
+    """-epang-chunk, -final-model and -fold-jobs go where epac.epang_l1o reads them, the environment,
     so that they also reach the EPA-ng runs of every stage. Given, they win over the
     variables."""
     if args.epang_chunk is not None:
@@ -854,6 +858,11 @@ def set_epang_options(args):
             print("ERROR: -epang-chunk must be at least 1\n")
             sys.exit(1)
         os.environ["SATIVA_EPANG_CHUNK"] = str(args.epang_chunk)
+    if args.fold_jobs is not None:
+        if args.fold_jobs < 1:
+            print("ERROR: -fold-jobs must be at least 1\n")
+            sys.exit(1)
+        os.environ["SATIVA_EPANG_FOLD_JOBS"] = str(args.fold_jobs)
     if args.final_model:
         model = args.final_model
         os.environ["SATIVA_EPANG_FINAL_MODEL"] = os.path.abspath(model) if os.path.isfile(model) else model

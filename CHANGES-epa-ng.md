@@ -178,6 +178,12 @@ on full runs at 16,000 and 32,000 sequences, with every stage about a quarter lo
 a `GTR+G` confirmation found as many of the injected mislabels as `GTR+FO+I+R10`
 (44.8% against 44.7%) and flagged slightly fewer other sequences.
 
+`-stage loo-place` runs up to four EPA-ng at once, one per fold, and each holds nearly the
+whole reference, so it needs up to four times as much as the other stages. Measured on the
+whole job at 16,000 sequences: 66 GiB with four folds at once and 17 GiB with one, which took
+1.5 times as long, as that one EPA-ng gets all the threads. `-fold-jobs 1` places one fold at
+a time.
+
 ## Version
 
 `sativa.py -version` prints it, and so does the banner every run writes. `SATIVA_EPANG_BUILD`
@@ -197,7 +203,7 @@ in `epac/version.py` carries the fork's version and is bumped on every release t
 | `SATIVA_EPANG_CHUNK` | 1000 | Queries EPA-ng reads at a time, its `--chunk-size` (5000 in EPA-ng). `-epang-chunk` sets it from the command line. |
 | `SATIVA_EPANG_BIN` | from `PATH` | EPA-ng binary. |
 | `SATIVA_EPANG_DEBUG` | unset | Logs the model EPA-ng reports and how much likelihood weight the edge remapping drops. |
-| `SATIVA_EPANG_FOLD_JOBS` | up to 4 | Folds placed at once, sharing the thread budget. |
+| `SATIVA_EPANG_FOLD_JOBS` | up to 4 | Folds placed at once, sharing the thread budget. `-fold-jobs` sets it from the command line. |
 | `SATIVA_EPANG_EMIT_JOBS` | 4 | Fold directories written at once. Each fold writes its own copy of the reference alignment, which on a network filesystem is latency rather than throughput. |
 | `SATIVA_EPANG_SORT` | 1 | Sorts the placements before SATIVA classifies them. This is what makes a run reproducible, and what makes the staged run agree with the one-shot run whatever order the folds come back in. |
 | `SATIVA_EPANG_MODEL` | from `RAxML_info` | Model for the leave-one-out. Needed with `-r`, where there is no `RAxML_info` to find. |
