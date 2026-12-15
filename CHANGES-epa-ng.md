@@ -20,16 +20,19 @@ whole difference is:
 | `sativa.py` | `run_leave_seq_out_test()` places with EPA-ng in K folds instead of RAxML `-f O`. `run_epa_once()` runs the final confirmation on EPA-ng instead of RAxML `-f v`. Both fall back to RAxML with `SATIVA_L1O_ENGINE=raxml`. `-stage` and `-taskdir` run the leave-one-out one step at a time (below). Temporary files go to the output directory when the install directory is read only. |
 | `epac/epang_l1o.py` | New. `run_epang_l1o()` (pass 1) and `run_epang_final()` (pass 2), plus the mapping from EPA-ng edge numbers back to SATIVA's `B=` numbering, and the three staged steps `run_epang_l1o()` is built from. |
 | `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports. The classification itself is unchanged. |
-| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage` and `-taskdir`. |
+| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir` and `-merge-min-seqs`. |
+| `epac/taxonomy_util.py`, `epa_trainer.py` | `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
 
 `epac/msa.py` is byte identical to upstream.
-`epac/taxonomy_util.py` and `epac/raxml_util.py` differ by one line each, a regex marked raw
-so python 3.12 stops warning about an invalid escape; the strings themselves are unchanged.
+`epac/raxml_util.py` differs by one line, a regex marked raw so python 3.12 stops warning
+about an invalid escape; the string itself is unchanged. `epac/taxonomy_util.py` has the same
+one-line change besides `merge_ranks()`.
 `epac/json_util.py` lets `set_binary_model()` accept a missing file, since the RAxML binary
 model it reads is not produced when EPA-ng does the placement.
 
 What matters is untouched: the decision rule, the branch labelling, the confidence
-computation and the reference tree step are upstream's.
+computation and the reference tree step are upstream's. The one exception is where a merged
+taxon sits in the taxonomy, below.
 
 ### The OriginalLabelExclusion column
 
@@ -183,6 +186,74 @@ whole reference, so it needs up to four times as much as the other stages. Measu
 whole job at 16,000 sequences: 66 GiB with four folds at once and 17 GiB with one, which took
 1.5 times as long, as that one EPA-ng gets all the threads. `-fold-jobs 1` places one fold at
 a time.
+
+## Merged taxa
+
+When more than 60% of a taxon's sequences are identical to sequences of other taxa, SATIVA
+considers these taxa indistinguishable and merges them into one before building the
+reference, named `__TAXCLUSTER<n>__<first member>`. Every sequence of the merged taxa,
+not only the identical ones, gets the merged taxon's lineage.
+
+Upstream placed the merged taxon under the lineage of its first member, which depends on
+input order, so a sequence could be tested under another taxon's genus or family. It now
+sits under the common ancestor of its members. It keeps the level of its deepest member,
+and the ranks in between are filled by `close_taxonomy_gaps()` as for any other gap:
+
+```
+f__Methanobacteriaceae;parent1___TAXCLUSTER1__s__Methanobacterium sp013403005;__TAXCLUSTER1__s__Methanobacterium sp013403005
+```
+
+The members are sorted before the merge, so neither the lineage nor the name depends on
+input order. When the members share no rank at all, the top rank is filled the same way,
+since a sequence without one would be left out of the reference tree.
+
+The `parentN_` ranks are real ranks to the mislabel test. A merged sequence placed inside one
+of its members' own genera is flagged at the genus level, `parent1___TAXCLUSTER<n>__...`
+against that genus: the test goes down to the merged taxon, not only to the common ancestor.
+
+### The table
+
+Every run that builds a reference writes `NAME.merged_taxa.tsv` next to the other outputs,
+with a header line even when nothing was merged:
+
+| Column | Content |
+|---|---|
+| `Marker` | name of the merged taxon, `__TAXCLUSTER<n>__<first member>` |
+| `MergedTaxonomyPath` | its lineage, as `OriginalTaxonomyPath` in `NAME.mis` reports it |
+| `MemberTaxonomyPath` | lineage of one taxon that went into it, as declared |
+| `MemberSequences` | number of sequences of that taxon |
+
+One row per member. Until now the list only existed as a warning in the log.
+
+### -merge-min-seqs
+
+A taxon with one sequence qualifies for a merge on a single identical twin. `-merge-min-seqs
+N` leaves taxa with fewer than N sequences out of the merge. The default, 1, is upstream's
+rule. A value larger than any taxon turns the merge off.
+
+Measured on MislabelBench (GTDB r226 archaeal 16S, 2,023 sequences), on the first seed of the
+grid (60 datasets) and of the whole-taxon set (3), so 63 datasets and 3,809 injected labels.
+Recall is the share of injected labels flagged, at any confidence; flags on unmodified labels
+are summed over the 63 datasets.
+
+| Merge | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall in merged taxa | Flags on unmodified | `__TAXCLUSTER` rows |
+|---|---|---|---|---|---|---|
+| first member's lineage (0.10.5) | 88.6% | 37.3% | 8.4% | 1.7% | 5,274 | 223 |
+| common ancestor | 88.4% | 37.1% | 8.4% | 1.7% | 5,294 | 259 |
+| common ancestor, `-merge-min-seqs 2` | 89.0% | 38.3% | 8.4% | 5.2% | 5,351 | 196 |
+| common ancestor, `-merge-min-seqs 3` | 89.0% | 38.7% | 8.4% | 7.4% | 5,362 | 159 |
+| none | 89.3% | 52.0% | 8.4% | 57.0% | 5,408 | 0 |
+
+The merge is what hides sequences that share a wrong label. 816 of the 3,809 injected labels,
+813 of them among the k sharing one, end up in a merged taxon: k sequences copied from one
+taxon and relabelled are identical to sequences of the taxon they came from, so the two get
+merged and the wrong label disappears into it. Almost none of them is found with the merge,
+57% without it. A minimum number of sequences barely changes that, because the k relabelled
+sequences make a taxon of k sequences themselves. Turning the merge off raises recall on
+sequences sharing a wrong label from 37% to 52% and adds 2.5% flags on unmodified labels.
+
+Placing the merged taxon under the common ancestor changes little here, because archaeal
+merges are almost all between species of one genus, where the two placements agree.
 
 ## Version
 
