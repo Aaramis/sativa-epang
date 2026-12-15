@@ -231,26 +231,27 @@ A taxon with one sequence qualifies for a merge on a single identical twin. `-me
 N` leaves taxa with fewer than N sequences out of the merge. The default, 1, is upstream's
 rule. A value larger than any taxon turns the merge off.
 
-Measured on MislabelBench (GTDB r226 archaeal 16S, 2,023 sequences), on the first seed of the
-grid (60 datasets) and of the whole-taxon set (3), so 63 datasets and 3,809 injected labels.
-Recall is the share of injected labels flagged, at any confidence; flags on unmodified labels
-are summed over the 63 datasets.
+Measured on MislabelBench (GTDB r226 archaeal 16S, 2,023 sequences), on the grid (60 datasets)
+and the whole-taxon set (3) for each of the three seeds, so 63 datasets and about 3,800 injected
+labels per seed. Recall is the share of injected labels flagged, at any confidence; flags on
+unmodified labels are summed over the 63 datasets, about 123,650 unmodified labels. Mean of the
+three seeds, standard deviation between seeds in brackets.
 
 | Merge | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall in merged taxa | Flags on unmodified | `__TAXCLUSTER` rows |
 |---|---|---|---|---|---|---|
-| first member's lineage (0.10.5) | 88.6% | 37.3% | 8.4% | 1.7% | 5,274 | 223 |
-| common ancestor | 88.4% | 37.1% | 8.4% | 1.7% | 5,294 | 259 |
-| common ancestor, `-merge-min-seqs 2` | 89.0% | 38.3% | 8.4% | 5.2% | 5,351 | 196 |
-| common ancestor, `-merge-min-seqs 3` | 89.0% | 38.7% | 8.4% | 7.4% | 5,362 | 159 |
-| none | 89.3% | 52.0% | 8.4% | 57.0% | 5,408 | 0 |
+| first member's lineage (0.10.5) | 90.4% (1.7) | 37.6% (2.8) | 7.9% (0.7) | 1.4% (1.1) | 5,290 (18) | 234 |
+| common ancestor | 90.3% (1.8) | 37.5% (3.0) | 7.9% (0.7) | 1.4% (1.1) | 5,329 (31) | 267 |
+| common ancestor, `-merge-min-seqs 2` | 90.6% (1.5) | 38.9% (3.4) | 7.9% (0.7) | 6.4% (2.5) | 5,389 (35) | 207 |
+| none | 90.8% (1.4) | 52.1% (1.0) | 7.9% (0.7) | 57.2% (8.7) | 5,456 (80) | 0 |
 
-The merge is what hides sequences that share a wrong label. 816 of the 3,809 injected labels,
-813 of them among the k sharing one, end up in a merged taxon: k sequences copied from one
-taxon and relabelled are identical to sequences of the taxon they came from, so the two get
-merged and the wrong label disappears into it. Almost none of them is found with the merge,
-57% without it. A minimum number of sequences barely changes that, because the k relabelled
-sequences make a taxon of k sequences themselves. Turning the merge off raises recall on
-sequences sharing a wrong label from 37% to 52% and adds 2.5% flags on unmodified labels.
+The merge is what hides sequences that share a wrong label. 745 to 816 injected labels per seed,
+nearly all among the k sharing one, end up in a merged taxon: k sequences copied from one taxon
+and relabelled are identical to sequences of the taxon they came from, so the two get merged and
+the wrong label disappears into it. Almost none of them is found with the merge, 57% without it.
+A minimum number of sequences barely changes that, because the k relabelled sequences make a
+taxon of k sequences themselves. Turning the merge off raises recall on sequences sharing a
+wrong label from 38% to 52%, in each of the three seeds, and adds 3% flags on unmodified labels.
+The same holds when only flags with a confidence of at least 0.5 are kept, as taxmarker does.
 
 Placing the merged taxon under the common ancestor changes little here, because archaeal
 merges are almost all between species of one genus, where the two placements agree.
