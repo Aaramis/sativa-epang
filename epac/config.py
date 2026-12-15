@@ -161,6 +161,8 @@ Placement by EPA-ng (Barbera et al. 2019). Fork: https://github.com/Aaramis/sati
         self.use_bfgs = False
         self.save_memory = False
         self.taxa_ident_thres = 0.6
+        # taxa with fewer sequences than this are never merged, see -merge-min-seqs
+        self.taxa_ident_min_seqs = 1
         self.debug = False
         self.restart = False
         self.verbose = False
@@ -320,6 +322,8 @@ class EpacTrainerConfig(EpacConfig):
             self.taxcode_name = args.taxcode_name
             self.rep_num = args.rep_num
             self.synonym_fname = args.synonym_fname
+            if getattr(args, "merge_min_seqs", None) is not None:
+                self.taxa_ident_min_seqs = args.merge_min_seqs
         
     def set_defaults(self):
         EpacConfig.set_defaults(self)

@@ -831,6 +831,10 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Model for the final confirmation of the suspects, as a RAxML-NG model
             string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
             trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
+    parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
+            help="""Taxa that share identical sequences are merged into one taxon,
+            under their common ancestor, when more than 60%% of their sequences are in the
+            set. Taxa with fewer sequences than this are left as they are. Default: 1.""")
     parser.add_argument("-fold-jobs", dest="fold_jobs", type=int, default=None,
             help="""Folds placed at once, each by its own EPA-ng sharing the threads. Each
             holds the whole reference, so memory grows with it: 1 places one fold at a
