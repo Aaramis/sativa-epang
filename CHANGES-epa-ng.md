@@ -60,7 +60,7 @@ position, or any column by its header name, keeps working.
 
 | Column | Values | Meaning |
 |---|---|---|
-| `IdenticalSeqOtherTaxon` | 1, 0, NA | 1 when the reference holds a sequence identical to this one, gaps aside, that is declared under another lineage, differing at any rank. NA for a refjson built before this was recorded. |
+| `IdenticalSeqOtherTaxon` | 1, 0, NA | 1 when the reference holds a sequence identical to this one that is declared under another lineage. Identical means equal at every position of the alignment, case included, with `N` and `?` counted as gaps, so a shorter or partial copy is not identical. The whole lineage is compared, so a less resolved label (`G1;-` against `G1;S1`) is another lineage. NA for a refjson built before this was recorded. |
 | `StemOnlyPlacement` | 1, 0 | 1 when every edge carrying placement weight is a stem of the proposed taxon at the mislabelled rank, the branch joining it to its parent taxon, so that none falls inside it. |
 
 `IdenticalSeqOtherTaxon` compares the lineages as declared, before any merge, so it reads

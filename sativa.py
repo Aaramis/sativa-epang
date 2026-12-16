@@ -850,9 +850,10 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
             trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
     parser.add_argument("-merge-identical", dest="merge_identical", action="store_true",
-            help="""Merge the taxa that share identical sequences into one taxon, under
-            their common ancestor, when more than 60%% of a taxon's sequences are in the
-            set. NAME.merged_taxa.tsv lists them. Off by default: the merge hides most
+            help="""Merge the taxa that share identical sequences (equal at every position of
+            the alignment, N and ? counted as gaps) into one taxon, under their common
+            ancestor, when more than 60%% of a taxon's sequences are in the set.
+            NAME.merged_taxa.tsv lists them. Off by default: the merge hides most
             sequences that share a wrong label.""")
     parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
             help="""With -merge-identical, taxa with fewer sequences than this are left
