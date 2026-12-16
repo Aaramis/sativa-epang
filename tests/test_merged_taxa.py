@@ -47,7 +47,9 @@ class MergedTaxaTests(unittest.TestCase):
                 ftax.write("%s\t%s\n" % (sid, lineage))
                 ffa.write(">%s\n%s\n" % (sid, seq))
         cfg = EpacTrainerConfig()
-        cfg.taxa_merge_identical = merge
+        # None keeps the config default
+        if merge is not None:
+            cfg.taxa_merge_identical = merge
         if min_seqs:
             cfg.taxa_ident_min_seqs = min_seqs
         tax = Taxonomy(EpacConfig.REF_SEQ_PREFIX, tax_fname)
@@ -181,8 +183,7 @@ class MergedTaxaTests(unittest.TestCase):
         self.assertEqual(len(inval.identical_other_taxon), 2)
 
     def test_no_merge_by_default(self):
-        self.assertFalse(EpacTrainerConfig().taxa_merge_identical)
-        inval = self.make_validator(SEQS, merge=False)
+        inval = self.make_validator(SEQS, merge=None)
         inval.validate()
         self.assertEqual(inval.merged_ranks, {})
         self.assertEqual(inval.taxonomy.seq_lineage_str("SeqA1"), FAM + ";Clostridium;Clostridium alpha")
