@@ -927,12 +927,7 @@ def check_args(args, parser):
               "-stage loo-tasks\n")
         sys.exit()
 
-    if args.merge_min_seqs is not None and not args.merge_identical:
-        print("ERROR: -merge-min-seqs only applies with -merge-identical\n")
-        sys.exit(1)
-    if args.merge_min_seqs is not None and args.merge_min_seqs < 1:
-        print("ERROR: -merge-min-seqs must be at least 1\n")
-        sys.exit(1)
+    epa_trainer.check_merge_args(args)
 
     if args.ref_fname:
         if args.merge_identical:

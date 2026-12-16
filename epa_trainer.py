@@ -830,13 +830,17 @@ Run name of the previous (terminated) job must be specified via -n option.""")
     
     return args
  
-def check_args(args):
+def check_merge_args(args):
+    """-merge-min-seqs, shared with sativa.py."""
     if args.merge_min_seqs is not None and not args.merge_identical:
         print("ERROR: -merge-min-seqs only applies with -merge-identical\n")
         sys.exit(1)
     if args.merge_min_seqs is not None and args.merge_min_seqs < 1:
         print("ERROR: -merge-min-seqs must be at least 1\n")
         sys.exit(1)
+
+def check_args(args):
+    check_merge_args(args)
     #check if taxonomy file exists
     if not os.path.isfile(args.taxonomy_fname):
         print("ERROR: Taxonomy file not found: %s" % args.taxonomy_fname)
