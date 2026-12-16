@@ -25,6 +25,12 @@
   ],
   "related_identifiers": [
     {
+      "identifier": "10.64898/2026.12.08.772175",
+      "relation": "isDescribedBy",
+      "scheme": "doi",
+      "resource_type": "publication-preprint"
+    },
+    {
       "identifier": "10.1093/nar/gkw396",
       "relation": "isDerivedFrom",
       "scheme": "doi",

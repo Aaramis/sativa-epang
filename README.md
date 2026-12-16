@@ -26,9 +26,12 @@ sativa-epang -s aln.fasta -t taxonomy.tsv -x BOT -n run -o out
 Citation
 --------
 
-If you use this fork, please cite both it and the original SATIVA paper, whose algorithm it
-implements:
+If you use this fork, please cite the preprint, the original SATIVA paper, whose algorithm it
+implements, and this record:
 
+- Gardette A, Lundin D, Zucker J-D, Stamatakis A, Belda E. *SATIVA-epang: Rapid & Accurate
+  Phylogeny-aware Taxonomic Annotation of Molecular Sequences via EPA-ng.* bioRxiv 2026.
+  [doi:10.64898/2026.12.08.772175](https://doi.org/10.64898/2026.12.08.772175)
 - Gardette A. *sativa-epang: SATIVA with EPA-ng as the placement engine.* Zenodo.
   [doi:10.5281/zenodo.22660415](https://doi.org/10.5281/zenodo.22660415)
 - Kozlov AM, Zhang J, Yilmaz P, Glöckner FO, Stamatakis A. *Phylogeny-aware identification

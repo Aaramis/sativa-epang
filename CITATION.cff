@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 title: "sativa-epang: SATIVA with EPA-ng as the placement engine"
 message: >-
-  If you use this software, please cite both this record and the original
-  SATIVA paper (Kozlov et al. 2016), whose algorithm it implements.
+  If you use this software, please cite the preprint below, this record and
+  the original SATIVA paper (Kozlov et al. 2016), whose algorithm it implements.
 type: software
 authors:
   - given-names: Auguste
@@ -13,7 +13,7 @@ authors:
 repository-code: "https://github.com/Aaramis/sativa-epang"
 url: "https://github.com/Aaramis/sativa-epang/blob/epa-ng/CHANGES-epa-ng.md"
 version: 0.10.6
-date-released: "2026-12-10"
+date-released: "2026-12-16"
 license: GPL-3.0-or-later
 keywords:
   - taxonomy
@@ -35,6 +35,25 @@ abstract: >-
   place them across a cluster and score the result as separate jobs, with
   byte-identical output either way. Distributed through Bioconda as
   sativa-epang.
+preferred-citation:
+  type: article
+  title: >-
+    SATIVA-epang: Rapid & Accurate Phylogeny-aware Taxonomic Annotation of
+    Molecular Sequences via EPA-ng
+  authors:
+    - family-names: Gardette
+      given-names: Auguste
+    - family-names: Lundin
+      given-names: Daniel
+    - family-names: Zucker
+      given-names: Jean-Daniel
+    - family-names: Stamatakis
+      given-names: Alexandros
+    - family-names: Belda
+      given-names: Eugeni
+  journal: bioRxiv
+  year: 2026
+  doi: 10.64898/2026.12.08.772175
 references:
   - type: article
     title: >-
