@@ -64,9 +64,10 @@ position, or any column by its header name, keeps working.
 | `StemOnlyPlacement` | 1, 0 | 1 when every edge carrying placement weight is a stem of the proposed taxon at the mislabelled rank, the branch joining it to its parent taxon, so that none falls inside it. |
 
 `IdenticalSeqOtherTaxon` compares the lineages as declared, before any merge, so it reads
-the same with or without `-merge-identical`. It is the same detection the merge uses. Without
-the merge, these sequences make up most of the flags the merge would have absorbed, and a
-caller can filter them or report them apart.
+the same with or without `-merge-identical`. It is the same detection the merge uses. It
+marks the flags the merge could have absorbed, so a caller can report them apart; on
+MislabelBench it is also set on most real errors, so filtering on it costs most of the recall
+(see [Filtering on the new columns](#filtering-on-the-new-columns)).
 
 `StemOnlyPlacement` marks the flags whose `Confidence` is the 0.51 above: with the whole
 weight on the stem of the proposed taxon, that taxon is credited `1 - parent_lhw_coeff` of
@@ -277,9 +278,9 @@ three seeds, standard deviation between seeds in brackets.
 | Merge | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall in merged taxa | Flags on unmodified | `__TAXCLUSTER` rows |
 |---|---|---|---|---|---|---|
 | first member's lineage (0.10.5) | 90.4% (1.7) | 37.6% (2.8) | 7.9% (0.7) | 1.4% (1.1) | 5,290 (18) | 234 |
-| common ancestor | 90.3% (1.8) | 37.5% (3.0) | 7.9% (0.7) | 1.4% (1.1) | 5,329 (31) | 267 |
-| common ancestor, `-merge-min-seqs 2` | 90.6% (1.5) | 38.9% (3.4) | 7.9% (0.7) | 6.4% (2.5) | 5,389 (35) | 207 |
-| none | 90.8% (1.4) | 52.1% (1.0) | 7.9% (0.7) | 57.2% (8.7) | 5,456 (80) | 0 |
+| common ancestor, `-merge-identical` | 90.3% (1.8) | 37.5% (3.0) | 7.9% (0.7) | 1.4% (1.1) | 5,329 (31) | 267 |
+| common ancestor, `-merge-identical -merge-min-seqs 2` | 90.6% (1.5) | 38.9% (3.4) | 7.9% (0.7) | 6.4% (2.5) | 5,389 (35) | 207 |
+| none, the default | 90.8% (1.4) | 52.1% (1.0) | 7.9% (0.7) | 57.2% (8.7) | 5,456 (80) | 0 |
 
 The merge is what hides sequences that share a wrong label. 745 to 816 injected labels per seed,
 nearly all among the k sharing one, end up in a merged taxon: k sequences copied from one taxon
@@ -292,6 +293,37 @@ The same holds when only flags with a confidence of at least 0.5 are kept, as ta
 
 Placing the merged taxon under the common ancestor changes little here, because archaeal
 merges are almost all between species of one genus, where the two placements agree.
+
+The three last rows were run again with `-merge-identical` as the switch: the default, without
+it, gives the same `.mis` as `-merge-min-seqs 1000000` before, and `-merge-identical` with or
+without `-merge-min-seqs 2` the same as before, on all 190 sets (the first nine columns, byte
+for byte).
+
+### Filtering on the new columns
+
+Same runs, default (no merge), confidence at least 0: recall per kind of error, and flags on
+unmodified labels, keeping all flags or leaving out those with `IdenticalSeqOtherTaxon` or
+`StemOnlyPlacement` set. Mean of the three seeds.
+
+| Flags kept | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall, all | Flags on unmodified |
+|---|---|---|---|---|---|
+| all | 90.8% | 52.1% | 7.9% | 58.6% | 5,456 |
+| `IdenticalSeqOtherTaxon` 0 | 41.0% | 13.3% | 7.9% | 18.5% | 4,838 |
+| `StemOnlyPlacement` 0 | 82.8% | 50.5% | 7.9% | 55.8% | 4,458 |
+| both 0 | 37.0% | 12.9% | 7.9% | 17.4% | 3,931 |
+
+`IdenticalSeqOtherTaxon` is set on 618 flags on unmodified labels (11%) and on 1,526 of the
+2,229 injected labels found (68%). On this benchmark an injected label sits on a sequence whose
+identical copies keep the true label, so the column marks real errors far more than false
+alarms, and filtering on it loses two thirds of the recall. It says why a flag can be
+contested, not that it is wrong.
+
+`StemOnlyPlacement` is set on 998 flags on unmodified labels (18%) and on 106 injected labels
+found (5%). Leaving them out removes 1,000 flags on unmodified labels for 2.8 points of recall,
+mostly on single mislabels. Every flag it marks has a confidence of 0.510; 133 other flags
+on unmodified labels and 10 injected ones also show 0.510 without sitting entirely on a stem.
+With `-merge-identical` the proportions are close (403 and 961 flags on unmodified labels).
+The numbers barely move at a confidence of at least 0.5.
 
 ## Version
 
