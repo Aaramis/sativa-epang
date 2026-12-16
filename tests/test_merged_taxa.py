@@ -148,6 +148,38 @@ class MergedTaxaTests(unittest.TestCase):
         self.assertEqual(inval.taxonomy.seq_lineage_str("SeqA1"), FAM + ";Clostridium;Clostridium alpha")
         self.assertEqual(inval.taxonomy.seq_lineage_str("SeqB1"), FAM + ";Sarcina;Sarcina beta")
 
+    def test_identical_other_taxon(self):
+        # SeqA1 and SeqB1 are identical and declared under two species; the others are unique
+        inval = self.make_validator(SEQS, merge=False)
+        inval.validate()
+        prefix = EpacConfig.REF_SEQ_PREFIX
+        self.assertEqual(inval.identical_other_taxon, set([prefix + "SeqA1", prefix + "SeqB1"]))
+
+    def test_identical_same_taxon(self):
+        # identical sequences under one lineage are not reported
+        seqs = SEQS + [("SeqF3", "TTTTACGTACGTAAAA", OTHER_FAM + ";Filifactor;Filifactor alocis")]
+        inval = self.make_validator(seqs, merge=False)
+        inval.validate()
+        self.assertNotIn(EpacConfig.REF_SEQ_PREFIX + "SeqF1", inval.identical_other_taxon)
+        self.assertNotIn(EpacConfig.REF_SEQ_PREFIX + "SeqF3", inval.identical_other_taxon)
+
+    def test_identical_other_taxon_with_merge(self):
+        # compared as declared, so the merge, which gives both one lineage, does not hide them
+        inval = self.make_validator(SEQS, merge=True)
+        inval.validate()
+        prefix = EpacConfig.REF_SEQ_PREFIX
+        self.assertEqual(inval.identical_other_taxon, set([prefix + "SeqA1", prefix + "SeqB1"]))
+
+    def test_identical_other_taxon_renamed(self):
+        # reported under the ID the reference uses, after illegal symbols are replaced
+        seqs = [("Seq(A1)", "ACGTAAAA", FAM + ";Clostridium;Clostridium alpha"),
+                ("SeqB1", "ACGTAAAA", FAM + ";Sarcina;Sarcina beta")]
+        inval = self.make_validator(seqs, merge=False)
+        inval.validate()
+        ref_sid = EpacConfig.REF_SEQ_PREFIX + "Seq(A1)"
+        self.assertIn(inval.corr_seqid.get(ref_sid, ref_sid), inval.identical_other_taxon)
+        self.assertEqual(len(inval.identical_other_taxon), 2)
+
     def test_no_merge_by_default(self):
         self.assertFalse(EpacTrainerConfig().taxa_merge_identical)
         inval = self.make_validator(SEQS, merge=False)

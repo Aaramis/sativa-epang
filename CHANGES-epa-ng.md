@@ -20,6 +20,7 @@ whole difference is:
 | `sativa.py` | `run_leave_seq_out_test()` places with EPA-ng in K folds instead of RAxML `-f O`. `run_epa_once()` runs the final confirmation on EPA-ng instead of RAxML `-f v`. Both fall back to RAxML with `SATIVA_L1O_ENGINE=raxml`. `-stage` and `-taskdir` run the leave-one-out one step at a time (below). Temporary files go to the output directory when the install directory is read only. |
 | `epac/epang_l1o.py` | New. `run_epang_l1o()` (pass 1) and `run_epang_final()` (pass 2), plus the mapping from EPA-ng edge numbers back to SATIVA's `B=` numbering, and the three staged steps `run_epang_l1o()` is built from. |
 | `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports. The classification itself is unchanged. |
+| `epac/json_util.py` | The refjson records the sequences identical to one declared under another lineage (`identical_other_taxon`), for the `IdenticalSeqOtherTaxon` column below. |
 | `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir`, `-merge-identical` and `-merge-min-seqs`. |
 | `epac/taxonomy_util.py`, `epa_trainer.py` | Taxa sharing identical sequences are merged only with `-merge-identical`. `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
 
@@ -50,6 +51,24 @@ number, and the confidence alone cannot separate them.
 The column does separate them, so a caller can threshold on the evidence against the label
 rather than on the confidence in its replacement. Nothing else changes: the same sequences
 are flagged, with the same proposed taxonomy and the same confidences.
+
+### More columns
+
+New columns are appended at the end of `*.mis`, after `OriginalLabelExclusion` (and after
+`HigherRankMisplacedConfidence` with `-ranktest`), so a parser reading the first columns by
+position, or any column by its header name, keeps working.
+
+| Column | Values | Meaning |
+|---|---|---|
+| `IdenticalSeqOtherTaxon` | 1, 0, NA | 1 when the reference holds a sequence identical to this one, gaps aside, that is declared under another lineage, differing at any rank. NA for a refjson built before this was recorded. |
+
+`IdenticalSeqOtherTaxon` compares the lineages as declared, before any merge, so it reads
+the same with or without `-merge-identical`. It is the same detection the merge uses. Without
+the merge, these sequences make up most of the flags the merge would have absorbed, and a
+caller can filter them or report them apart.
+
+With `-ranktest`, `HigherRankMisplacedConfidence` is NA for a sequence the final test
+re-scored, where it used to be left out and shifted the columns after it.
 
 ## Running the leave-one-out in steps
 

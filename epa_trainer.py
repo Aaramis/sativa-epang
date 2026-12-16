@@ -26,6 +26,7 @@ class InputValidator:
         self.verbose = verbose
         self.dupseq_sets = None
         self.merged_ranks = None
+        self.identical_other_taxon = set()
         self.corr_seqid = {}
         self.corr_ranks = {}
         self.gaps_trantab = str.maketrans("?N", "--")
@@ -39,6 +40,8 @@ class InputValidator:
         self.check_invalid_chars()
         
         self.check_identical_seqs()
+        # before any merge, so that it compares the lineages as declared
+        self.check_identical_other_taxon()
         if self.cfg.taxa_merge_identical:
             self.check_identical_ranks()
         else:
@@ -130,6 +133,19 @@ class InputValidator:
             self.cfg.log.debug("\nNOTE: Found %d sequence duplicates", self.dupseq_count)
                 
         return self.dupseq_count, self.dupseq_sets
+
+    def check_identical_other_taxon(self):
+        """Sequences identical to a sequence declared under another lineage (differing at any
+        rank), as reference IDs. NAME.mis reports them in its IdenticalSeqOtherTaxon column."""
+        if self.dupseq_sets is None:
+            self.check_identical_seqs()
+        self.identical_other_taxon = set()
+        for dup_ids in self.dupseq_sets:
+            if len(set(self.taxonomy.seq_rank_id(sid) for sid in dup_ids)) > 1:
+                for sid in dup_ids:
+                    ref_sid = EpacConfig.REF_SEQ_PREFIX + sid
+                    self.identical_other_taxon.add(self.corr_seqid.get(ref_sid, ref_sid))
+        return self.identical_other_taxon
 
     def check_identical_ranks(self):
         if not self.dupseq_sets:
@@ -664,6 +680,7 @@ class RefTreeBuilder:
         jw.set_taxcode(self.cfg.taxcode_name)
         
         jw.set_merged_ranks_map(self.input_validator.merged_ranks)
+        jw.set_identical_other_taxon(sorted(self.input_validator.identical_other_taxon))
         corr_ranks_reverse = dict((reversed(item) for item in list(self.input_validator.corr_ranks.items())))
         jw.set_corr_ranks_map(corr_ranks_reverse)
         corr_seqid_reverse = dict((reversed(item) for item in list(self.input_validator.corr_seqid.items())))

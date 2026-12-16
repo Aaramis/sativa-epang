@@ -109,6 +109,8 @@ class LeaveOneTest:
         
         tax_code_name = self.refjson.get_taxcode()
         self.tax_code = TaxCode(tax_code_name)
+        # None for a reference built before this was recorded: the column then says NA
+        self.identical_other_taxon = self.refjson.get_identical_other_taxon()
         
         self.taxonomy = Taxonomy(prefix=EpacConfig.REF_SEQ_PREFIX, tax_map=self.origin_taxonomy)
         self.tax_common_ranks = self.taxonomy.get_common_ranks()
@@ -247,9 +249,20 @@ class LeaveOneTest:
         output += ";".join(["%.3f" % conf for conf in mis_rec['lws']])
         if 'excl' in mis_rec:   # absent from the rank records, which have no declared label
             output += "\t%.3f" % mis_rec['excl']
-        if 'rank_conf' in mis_rec:
+            if self.cfg.ranktest:
+                # the records of the final test have none, and the columns after must stay put
+                output += "\t%.3f" % mis_rec['rank_conf'] if 'rank_conf' in mis_rec else "\tNA"
+            output += "\t" + self.identical_other_taxon_str(mis_rec['name'])
+        elif 'rank_conf' in mis_rec:
             output += "\t%.3f" % mis_rec['rank_conf']
         return output
+
+    def identical_other_taxon_str(self, seq_name):
+        """IdenticalSeqOtherTaxon: 1 when the reference holds a sequence identical to this one
+        declared under another lineage, 0 when not, NA when the reference does not say."""
+        if self.identical_other_taxon is None:
+            return "NA"
+        return "1" if seq_name in self.identical_other_taxon else "0"
 
     def sort_mislabels(self):
         self.mislabels = sorted(self.mislabels, key=itemgetter('inv_level', 'conf', 'name'), reverse=True)
@@ -329,6 +342,7 @@ class LeaveOneTest:
                       "ProposedTaxonomyPath", "PerRankConfidence", "OriginalLabelExclusion"]
             if self.cfg.ranktest:
                 fields += ["HigherRankMisplacedConfidence"]
+            fields += ["IdenticalSeqOtherTaxon"]
             self.write_mislabels_header(fo_all, final, fields)
             for mis_rec in self.mislabels:
                 output = self.mis_rec_to_string(mis_rec)  + "\n"
