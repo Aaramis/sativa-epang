@@ -931,7 +931,8 @@ def check_args(args, parser):
 
     if args.ref_fname:
         if args.merge_identical:
-            print("WARNING: -merge-identical has no effect with -r: the reference is already built.\n")
+            opts = "-merge-identical and -merge-min-seqs have" if args.merge_min_seqs is not None else "-merge-identical has"
+            print("WARNING: %s no effect with -r: the reference is already built.\n" % opts)
         if args.align_fname:
             print("WARNING: -r and -s options are mutually exclusive! Your alignment file will be ignored.\n")
         if args.taxonomy_fname:
