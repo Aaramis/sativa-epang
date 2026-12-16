@@ -853,8 +853,8 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Merge the taxa that share identical sequences (equal at every position of
             the alignment, N and ? counted as gaps) into one taxon, under their common
             ancestor, when more than 60%% of a taxon's sequences are in the set.
-            NAME.merged_taxa.tsv lists them. Off by default: the merge hides most
-            sequences that share a wrong label.""")
+            NAME.merged_taxa.tsv lists them. Off by default: the merge hides nearly all
+            the shared wrong labels that end up in a merged taxon.""")
     parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
             help="""With -merge-identical, taxa with fewer sequences than this are left
             out of the merge. Requires -merge-identical. Default: 1.""")

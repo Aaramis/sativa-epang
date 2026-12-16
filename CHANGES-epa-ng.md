@@ -221,7 +221,8 @@ a time.
 
 Upstream SATIVA always merges taxa that share identical sequences. This fork now
 does not, unless `-merge-identical` is given (to `sativa.py` or `epa_trainer.py`): the merge
-hides most sequences that share a wrong label (measurement below). Without it every sequence
+hides nearly all the shared wrong labels that end up in a merged taxon, about a quarter of
+them on MislabelBench (measurement below). Without it every sequence
 keeps its declared lineage, and the `IdenticalSeqOtherTaxon` column of `NAME.mis` points out
 the flags that the merge would have absorbed.
 
@@ -282,8 +283,8 @@ three seeds, standard deviation between seeds in brackets.
 | common ancestor, `-merge-identical -merge-min-seqs 2` | 90.6% (1.5) | 38.9% (3.4) | 7.9% (0.7) | 6.4% (2.5) | 5,389 (35) | 207 |
 | none, the default | 90.8% (1.4) | 52.1% (1.0) | 7.9% (0.7) | 57.2% (8.7) | 5,456 (80) | 0 |
 
-The merge is what hides sequences that share a wrong label. 745 to 816 injected labels per seed,
-nearly all among the k sharing one, end up in a merged taxon: k sequences copied from one taxon
+The merge hides the wrong labels that end up in a merged taxon. 745 to 816 injected labels per
+seed do, nearly all among the k sharing one, about 26% of those: k sequences copied from one taxon
 and relabelled are identical to sequences of the taxon they came from, so the two get merged and
 the wrong label disappears into it. Almost none of them is found with the merge, 57% without it.
 A minimum number of sequences barely changes that, because the k relabelled sequences make a
