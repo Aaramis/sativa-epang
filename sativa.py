@@ -259,8 +259,6 @@ class LeaveOneTest:
                 output += "\t%.3f" % mis_rec['rank_conf'] if 'rank_conf' in mis_rec else "\tNA"
             output += "\t" + self.identical_other_taxon_str(mis_rec['name'])
             output += "\t%d" % mis_rec.get('stem', 0)
-        elif 'rank_conf' in mis_rec:
-            output += "\t%.3f" % mis_rec['rank_conf']
         return output
 
     def identical_other_taxon_str(self, seq_name):
