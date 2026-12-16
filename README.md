@@ -13,7 +13,10 @@ It replaces the RAxML placement engine with EPA-ng in both the leave-one-out and
 confirmation pass, and lets the leave-one-out be driven one step at a time so a workflow
 manager can distribute it. SATIVA's classification and decision logic is unchanged.
 **[CHANGES-epa-ng.md](CHANGES-epa-ng.md) documents what differs, how to run the steps, and
-what was measured.** The README below is upstream's.
+what was measured.** Unlike upstream, taxa that share identical sequences are not merged
+unless `-merge-identical` is given, and `NAME.mis` has three more columns at the end:
+`OriginalLabelExclusion`, `IdenticalSeqOtherTaxon` and `StemOnlyPlacement` (see
+[More columns](CHANGES-epa-ng.md#more-columns)). The README below is upstream's.
 
 ```bash
 conda install -c bioconda -c conda-forge sativa-epang

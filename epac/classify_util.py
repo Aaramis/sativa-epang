@@ -181,13 +181,13 @@ class TaxClassifyHelper:
         edges = self.erlang_filter(edges)
         if len(edges) > 0:
             if self.cfg.taxassign_method == "1":
-                ranks, lws, rw_total = self.assign_taxonomy_maxsum(edges, minlw)
+                ranks, lws, rw_total, stem_ranks = self.assign_taxonomy_maxsum(edges, minlw)
             else:
                 ranks, lws = self.assign_taxonomy_maxlh(edges)
-                rw_total = {}
-            return ranks, lws, rw_total
+                rw_total, stem_ranks = {}, set()
+            return ranks, lws, rw_total, stem_ranks
         else:
-            return [], [], {}      
+            return [], [], {}, set()
             
     def erlang_filter(self, edges):
         if self.cfg.brlen_pv == 0.:
@@ -295,6 +295,10 @@ class TaxClassifyHelper:
         # "total" rank  = own rank + own rank of all children (for G1: G1 or G1 S1 or G1 S2)
         rw_own = {}
         rw_total = {}
+        # taxa whose stem carries every edge with weight: the ranks between the two ends of
+        # each such edge, intersected over the edges. Their "total" weight is the part
+        # (1 - parent_lhw_coeff) of it, 0.51, whatever the data.
+        stem_ranks = None
         
         ranks = [Taxonomy.EMPTY_RANK]
         
@@ -320,6 +324,7 @@ class TaxClassifyHelper:
                 else:
                     break
 
+            stem_crossed = set()
             if lowest_rank:
                 if rdiff > 0:
                   # if ranks of 'upper' and 'lower' adjacent nodes of a branch are non-equal, split LHW among them
@@ -331,14 +336,17 @@ class TaxClassifyHelper:
                   for r in range(rdiff):
                     interim_rank = Taxonomy.get_rank_uid(ranks, lowest_rank_lvl - r)
                     rw_total[interim_rank] = rw_total.get(interim_rank, 0) - lweight * self.parent_lhw_coeff
+                    stem_crossed.add(interim_rank)
                 else:
                   rw_own[lowest_rank] = rw_own.get(lowest_rank, 0) + lweight
 #            else:
 #                self.cfg.log.debug("WARNING: no annotation for branch %s", br_id)
+            stem_ranks = stem_crossed if stem_ranks is None else stem_ranks & stem_crossed
             
         # if all branches have empty ranks only, just return this placement
+        stem_ranks = stem_ranks or set()
         if len(rw_total) == 0:
-            return ranks, [1.] * len(ranks), rw_total
+            return ranks, [1.] * len(ranks), rw_total, stem_ranks
         
         # we assign the sequence to a rank, which has the max "own" weight AND 
         # whose "total" weight is greater than a confidence threshold
@@ -361,5 +369,5 @@ class TaxClassifyHelper:
                 rank_id = Taxonomy.get_rank_uid(a_ranks, i)
                 a_conf[i] = rw_total[rank_id]
 
-        return a_ranks, a_conf, rw_total
+        return a_ranks, a_conf, rw_total, stem_ranks
     

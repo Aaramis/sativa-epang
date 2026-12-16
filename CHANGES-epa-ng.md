@@ -19,7 +19,7 @@ whole difference is:
 |---|---|
 | `sativa.py` | `run_leave_seq_out_test()` places with EPA-ng in K folds instead of RAxML `-f O`. `run_epa_once()` runs the final confirmation on EPA-ng instead of RAxML `-f v`. Both fall back to RAxML with `SATIVA_L1O_ENGINE=raxml`. `-stage` and `-taskdir` run the leave-one-out one step at a time (below). Temporary files go to the output directory when the install directory is read only. |
 | `epac/epang_l1o.py` | New. `run_epang_l1o()` (pass 1) and `run_epang_final()` (pass 2), plus the mapping from EPA-ng edge numbers back to SATIVA's `B=` numbering, and the three staged steps `run_epang_l1o()` is built from. |
-| `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports. The classification itself is unchanged. |
+| `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports, and the taxa whose stem carries the whole placement, for `StemOnlyPlacement`. The classification itself is unchanged. |
 | `epac/json_util.py` | The refjson records the sequences identical to one declared under another lineage (`identical_other_taxon`), for the `IdenticalSeqOtherTaxon` column below. |
 | `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir`, `-merge-identical` and `-merge-min-seqs`. |
 | `epac/taxonomy_util.py`, `epa_trainer.py` | Taxa sharing identical sequences are merged only with `-merge-identical`. `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
@@ -44,8 +44,8 @@ outside the declared taxon at the mislabelled rank, between 0 and 1.
 `Confidence` scores the taxon SATIVA proposes instead. That is a different question from how
 much the data argues against the label on the sequence, and the two come apart at the value
 that matters most. A query whose weight sits entirely on a taxon's stem is credited
-`parent_lhw_coeff` = 0.51 to the parent and 0.49 to the taxon itself, so it reports 0.51
-whether or not any weight at all falls inside the declared taxon. Verdicts pile up on that
+`parent_lhw_coeff` = 0.49 to the parent and the remaining 0.51 to the taxon itself, so it
+reports 0.51 whether or not any weight at all falls inside the declared taxon. Verdicts pile up on that
 number, and the confidence alone cannot separate them.
 
 The column does separate them, so a caller can threshold on the evidence against the label
@@ -61,11 +61,20 @@ position, or any column by its header name, keeps working.
 | Column | Values | Meaning |
 |---|---|---|
 | `IdenticalSeqOtherTaxon` | 1, 0, NA | 1 when the reference holds a sequence identical to this one, gaps aside, that is declared under another lineage, differing at any rank. NA for a refjson built before this was recorded. |
+| `StemOnlyPlacement` | 1, 0 | 1 when every edge carrying placement weight is a stem of the proposed taxon at the mislabelled rank, the branch joining it to its parent taxon, so that none falls inside it. |
 
 `IdenticalSeqOtherTaxon` compares the lineages as declared, before any merge, so it reads
 the same with or without `-merge-identical`. It is the same detection the merge uses. Without
 the merge, these sequences make up most of the flags the merge would have absorbed, and a
 caller can filter them or report them apart.
+
+`StemOnlyPlacement` marks the flags whose `Confidence` is the 0.51 above: with the whole
+weight on the stem of the proposed taxon, that taxon is credited `1 - parent_lhw_coeff` of
+it whatever the data. The column records the placement itself, so a caller need not match
+on 0.51, which would break if the constant changed. A stem that crosses several ranks, as
+when a genus holds a single species, is the stem of each of them. A placement on the stem of
+a species inside the proposed genus is not marked: the genus, where the mislabel is, received
+all of the weight.
 
 With `-ranktest`, `HigherRankMisplacedConfidence` is NA for a sequence the final test
 re-scored, where it used to be left out and shifted the columns after it.

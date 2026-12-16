@@ -133,7 +133,7 @@ class LeaveOneTest:
         else:
             print("ERROR: no placements! something is definitely wrong!")
 
-    def check_seq_tax_labels(self, seq_name, orig_ranks, ranks, lws, rw_total=None):
+    def check_seq_tax_labels(self, seq_name, orig_ranks, ranks, lws, rw_total=None, stem_ranks=None):
         mis_rec = None
         
         num_common_ranks = len(self.tax_common_ranks)
@@ -153,6 +153,7 @@ class LeaveOneTest:
             mis_rec['lws'] = [1.0]
             mis_rec['conf'] = mis_rec['lws'][0]
             mis_rec['excl'] = 1.
+            mis_rec['stem'] = 0
         else:
             mislabel_lvl = -1
             min_len = min(len(orig_ranks),len(ranks))
@@ -180,6 +181,10 @@ class LeaveOneTest:
                 # inside the declared taxon (see parent_lhw_coeff).
                 declared_uid = Taxonomy.get_rank_uid(orig_ranks, mislabel_lvl)
                 mis_rec['excl'] = 1. - (rw_total or {}).get(declared_uid, 0.)
+                # the placement sits entirely on the stem of the proposed taxon, which is
+                # what makes 'conf' 0.51 (StemOnlyPlacement)
+                proposed_uid = Taxonomy.get_rank_uid(ranks, mislabel_lvl)
+                mis_rec['stem'] = 1 if proposed_uid in (stem_ranks or ()) else 0
     
         if mis_rec:
             self.mislabels.append(mis_rec)
@@ -253,6 +258,7 @@ class LeaveOneTest:
                 # the records of the final test have none, and the columns after must stay put
                 output += "\t%.3f" % mis_rec['rank_conf'] if 'rank_conf' in mis_rec else "\tNA"
             output += "\t" + self.identical_other_taxon_str(mis_rec['name'])
+            output += "\t%d" % mis_rec.get('stem', 0)
         elif 'rank_conf' in mis_rec:
             output += "\t%.3f" % mis_rec['rank_conf']
         return output
@@ -342,7 +348,7 @@ class LeaveOneTest:
                       "ProposedTaxonomyPath", "PerRankConfidence", "OriginalLabelExclusion"]
             if self.cfg.ranktest:
                 fields += ["HigherRankMisplacedConfidence"]
-            fields += ["IdenticalSeqOtherTaxon"]
+            fields += ["IdenticalSeqOtherTaxon", "StemOnlyPlacement"]
             self.write_mislabels_header(fo_all, final, fields)
             for mis_rec in self.mislabels:
                 output = self.mis_rec_to_string(mis_rec)  + "\n"
@@ -407,7 +413,7 @@ class LeaveOneTest:
         for jp in jp_list:
             placements = jp.get_placement()
             for place in placements:
-                ranks, lws, _ = self.classify_seq(place)
+                ranks, lws, _, _ = self.classify_seq(place)
                 tax_path = subtree_list[subtree_count][0]
                 orig_ranks = Taxonomy.split_rank_uid(tax_path)
                 rank_level = Taxonomy.lowest_assigned_rank_level(orig_ranks)
@@ -483,11 +489,11 @@ class LeaveOneTest:
             orig_ranks =  self.taxtree_helper.get_seq_ranks_from_tree(seq_name)
 
             # get EPA tax label
-            ranks, lws, rw_total = self.classify_seq(place)
+            ranks, lws, rw_total, stem_ranks = self.classify_seq(place)
             l1out_ass[seq_name] = (ranks, lws)
             
             # check if they match
-            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total)
+            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total, stem_ranks)
             # cross-check with higher rank mislabels
             if self.cfg.ranktest and mis_rec:
                 rank_conf = 0
@@ -585,13 +591,13 @@ class LeaveOneTest:
 #            print orig_ranks
 
             # get EPA tax label
-            ranks, lws, rw_total = cl.classify_seq(place["p"])
+            ranks, lws, rw_total, stem_ranks = cl.classify_seq(place["p"])
             final_ass[seq_name] = (ranks, lws)
 
             #print seq_name, ": ", orig_ranks, "--->", ranks
 
             # check if they match
-            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total)
+            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total, stem_ranks)
 
         self.write_assignments(final_ass, final=True)
 
