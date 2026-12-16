@@ -831,10 +831,14 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Model for the final confirmation of the suspects, as a RAxML-NG model
             string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
             trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
+    parser.add_argument("-merge-identical", dest="merge_identical", action="store_true",
+            help="""Merge the taxa that share identical sequences into one taxon, under
+            their common ancestor, when more than 60%% of a taxon's sequences are in the
+            set. NAME.merged_taxa.tsv lists them. Off by default: the merge hides most
+            sequences that share a wrong label.""")
     parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
-            help="""Taxa that share identical sequences are merged into one taxon,
-            under their common ancestor, when more than 60%% of their sequences are in the
-            set. Taxa with fewer sequences than this are left as they are. Default: 1.""")
+            help="""With -merge-identical, taxa with fewer sequences than this are left
+            out of the merge. Requires -merge-identical. Default: 1.""")
     parser.add_argument("-fold-jobs", dest="fold_jobs", type=int, default=None,
             help="""Folds placed at once, each by its own EPA-ng sharing the threads. Each
             holds the whole reference, so memory grows with it: 1 places one fold at a
@@ -905,7 +909,16 @@ def check_args(args, parser):
               "-stage loo-tasks\n")
         sys.exit()
 
+    if args.merge_min_seqs is not None and not args.merge_identical:
+        print("ERROR: -merge-min-seqs only applies with -merge-identical\n")
+        sys.exit(1)
+    if args.merge_min_seqs is not None and args.merge_min_seqs < 1:
+        print("ERROR: -merge-min-seqs must be at least 1\n")
+        sys.exit(1)
+
     if args.ref_fname:
+        if args.merge_identical:
+            print("WARNING: -merge-identical has no effect with -r: the reference is already built.\n")
         if args.align_fname:
             print("WARNING: -r and -s options are mutually exclusive! Your alignment file will be ignored.\n")
         if args.taxonomy_fname:

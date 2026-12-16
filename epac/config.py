@@ -161,6 +161,8 @@ Placement by EPA-ng (Barbera et al. 2019). Fork: https://github.com/Aaramis/sati
         self.use_bfgs = False
         self.save_memory = False
         self.taxa_ident_thres = 0.6
+        # taxa that share identical sequences are merged only on request, see -merge-identical
+        self.taxa_merge_identical = False
         # taxa with fewer sequences than this are never merged, see -merge-min-seqs
         self.taxa_ident_min_seqs = 1
         self.debug = False
@@ -322,6 +324,7 @@ class EpacTrainerConfig(EpacConfig):
             self.taxcode_name = args.taxcode_name
             self.rep_num = args.rep_num
             self.synonym_fname = args.synonym_fname
+            self.taxa_merge_identical = getattr(args, "merge_identical", False)
             if getattr(args, "merge_min_seqs", None) is not None:
                 self.taxa_ident_min_seqs = args.merge_min_seqs
         

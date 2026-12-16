@@ -39,7 +39,10 @@ class InputValidator:
         self.check_invalid_chars()
         
         self.check_identical_seqs()
-        self.check_identical_ranks()
+        if self.cfg.taxa_merge_identical:
+            self.check_identical_ranks()
+        else:
+            self.merged_ranks = {}
         
         self.taxonomy.close_taxonomy_gaps()
         
@@ -194,8 +197,8 @@ class InputValidator:
         return rows
 
     def write_merged_taxa(self, fname):
-        """The merged taxa table, written even when nothing was merged so that a pipeline
-        can rely on it being there."""
+        """The merged taxa table, written even when nothing was merged, -merge-identical
+        not given included, so that a pipeline can rely on it being there."""
         with open(fname, "w") as fout:
             fout.write("Marker\tMergedTaxonomyPath\tMemberTaxonomyPath\tMemberSequences\n")
             for row in self.merged_taxa_rows():
@@ -797,10 +800,14 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             abort       report duplicates and exit
             skip        skip the corresponding sequences (exlude from reference)
             autofix     try to guess wich ranks should be added or removed (use with caution!)""")
+    parser.add_argument("-merge-identical", dest="merge_identical", action="store_true",
+            help="""Merge the taxa that share identical sequences into one taxon, under
+            their common ancestor, when more than 60%% of a taxon's sequences are in the
+            set. NAME.merged_taxa.tsv lists them. Off by default: the merge hides most
+            sequences that share a wrong label.""")
     parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
-            help="""Taxa that share identical sequences are merged into one taxon,
-            under their common ancestor, when more than 60%% of their sequences are in the
-            set. Taxa with fewer sequences than this are left as they are. Default: 1.""")
+            help="""With -merge-identical, taxa with fewer sequences than this are left
+            out of the merge. Requires -merge-identical. Default: 1.""")
     parser.add_argument("-tmpdir", dest="temp_dir", default=None,
             help="""Directory for temporary files.""")
     
@@ -813,6 +820,12 @@ Run name of the previous (terminated) job must be specified via -n option.""")
     return args
  
 def check_args(args):
+    if args.merge_min_seqs is not None and not args.merge_identical:
+        print("ERROR: -merge-min-seqs only applies with -merge-identical\n")
+        sys.exit(1)
+    if args.merge_min_seqs is not None and args.merge_min_seqs < 1:
+        print("ERROR: -merge-min-seqs must be at least 1\n")
+        sys.exit(1)
     #check if taxonomy file exists
     if not os.path.isfile(args.taxonomy_fname):
         print("ERROR: Taxonomy file not found: %s" % args.taxonomy_fname)

@@ -56,6 +56,15 @@ class CommandLineTests(unittest.TestCase):
         self.assertIn("-epang-chunk", out)
         self.assertIn("-final-model", out)
         self.assertIn("-fold-jobs", out)
+        self.assertIn("-merge-identical", out)
+        self.assertIn("-merge-min-seqs", out)
+
+    def test_merge_min_seqs_needs_merge_identical(self):
+        with tempfile.TemporaryDirectory() as d:
+            proc = self.run_sativa("-s", "x.phy", "-t", "x.tax", "-x", "BAC", "-o", d,
+                                   "-merge-min-seqs", "2")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("-merge-min-seqs only applies with -merge-identical", proc.stdout)
 
     def test_fold_jobs_below_one_is_refused(self):
         with tempfile.TemporaryDirectory() as d:

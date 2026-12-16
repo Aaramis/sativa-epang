@@ -38,7 +38,7 @@ class MergedTaxaTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmpdir)
 
-    def make_validator(self, seqs, min_seqs=None):
+    def make_validator(self, seqs, min_seqs=None, merge=True):
         name = "set%d" % len(os.listdir(self.tmpdir))
         tax_fname = os.path.join(self.tmpdir, name + ".tax")
         fa_fname = os.path.join(self.tmpdir, name + ".fa")
@@ -47,6 +47,7 @@ class MergedTaxaTests(unittest.TestCase):
                 ftax.write("%s\t%s\n" % (sid, lineage))
                 ffa.write(">%s\n%s\n" % (sid, seq))
         cfg = EpacTrainerConfig()
+        cfg.taxa_merge_identical = merge
         if min_seqs:
             cfg.taxa_ident_min_seqs = min_seqs
         tax = Taxonomy(EpacConfig.REF_SEQ_PREFIX, tax_fname)
@@ -146,6 +147,19 @@ class MergedTaxaTests(unittest.TestCase):
         self.assertEqual(len(inval.merged_ranks), 0)
         self.assertEqual(inval.taxonomy.seq_lineage_str("SeqA1"), FAM + ";Clostridium;Clostridium alpha")
         self.assertEqual(inval.taxonomy.seq_lineage_str("SeqB1"), FAM + ";Sarcina;Sarcina beta")
+
+    def test_no_merge_by_default(self):
+        self.assertFalse(EpacTrainerConfig().taxa_merge_identical)
+        inval = self.make_validator(SEQS, merge=False)
+        inval.validate()
+        self.assertEqual(inval.merged_ranks, {})
+        self.assertEqual(inval.taxonomy.seq_lineage_str("SeqA1"), FAM + ";Clostridium;Clostridium alpha")
+        self.assertEqual(inval.taxonomy.seq_lineage_str("SeqB1"), FAM + ";Sarcina;Sarcina beta")
+        # the table is still written, with its header only
+        fname = os.path.join(self.tmpdir, "merged_taxa.tsv")
+        inval.write_merged_taxa(fname)
+        with open(fname) as fin:
+            self.assertEqual(fin.read().splitlines(), ["Marker\tMergedTaxonomyPath\tMemberTaxonomyPath\tMemberSequences"])
 
 if __name__ == '__main__':
     unittest.main()

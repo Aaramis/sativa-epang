@@ -20,8 +20,8 @@ whole difference is:
 | `sativa.py` | `run_leave_seq_out_test()` places with EPA-ng in K folds instead of RAxML `-f O`. `run_epa_once()` runs the final confirmation on EPA-ng instead of RAxML `-f v`. Both fall back to RAxML with `SATIVA_L1O_ENGINE=raxml`. `-stage` and `-taskdir` run the leave-one-out one step at a time (below). Temporary files go to the output directory when the install directory is read only. |
 | `epac/epang_l1o.py` | New. `run_epang_l1o()` (pass 1) and `run_epang_final()` (pass 2), plus the mapping from EPA-ng edge numbers back to SATIVA's `B=` numbering, and the three staged steps `run_epang_l1o()` is built from. |
 | `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports. The classification itself is unchanged. |
-| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir` and `-merge-min-seqs`. |
-| `epac/taxonomy_util.py`, `epa_trainer.py` | `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
+| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir`, `-merge-identical` and `-merge-min-seqs`. |
+| `epac/taxonomy_util.py`, `epa_trainer.py` | Taxa sharing identical sequences are merged only with `-merge-identical`. `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
 
 `epac/msa.py` is byte identical to upstream.
 `epac/raxml_util.py` differs by one line, a regex marked raw so python 3.12 stops warning
@@ -31,8 +31,9 @@ one-line change besides `merge_ranks()`.
 model it reads is not produced when EPA-ng does the placement.
 
 What matters is untouched: the decision rule, the branch labelling, the confidence
-computation and the reference tree step are upstream's. The one exception is where a merged
-taxon sits in the taxonomy, below.
+computation and the reference tree step are upstream's. The exceptions are the merge of taxa
+sharing identical sequences, now off by default, and where a merged taxon sits in the
+taxonomy, below.
 
 ### The OriginalLabelExclusion column
 
@@ -189,10 +190,16 @@ a time.
 
 ## Merged taxa
 
-When more than 60% of a taxon's sequences are identical to sequences of other taxa, SATIVA
-considers these taxa indistinguishable and merges them into one before building the
-reference, named `__TAXCLUSTER<n>__<first member>`. Every sequence of the merged taxa,
-not only the identical ones, gets the merged taxon's lineage.
+Upstream SATIVA always merges taxa that share identical sequences. This fork now
+does not, unless `-merge-identical` is given (to `sativa.py` or `epa_trainer.py`): the merge
+hides most sequences that share a wrong label (measurement below). Without it every sequence
+keeps its declared lineage, and the `IdenticalSeqOtherTaxon` column of `NAME.mis` points out
+the flags that the merge would have absorbed.
+
+With `-merge-identical`, when more than 60% of a taxon's sequences are identical to
+sequences of other taxa, SATIVA considers these taxa indistinguishable and merges them into
+one before building the reference, named `__TAXCLUSTER<n>__<first member>`. Every sequence of
+the merged taxa, not only the identical ones, gets the merged taxon's lineage.
 
 Upstream placed the merged taxon under the lineage of its first member, which depends on
 input order, so a sequence could be tested under another taxon's genus or family. It now
@@ -214,7 +221,8 @@ against that genus: the test goes down to the merged taxon, not only to the comm
 ### The table
 
 Every run that builds a reference writes `NAME.merged_taxa.tsv` next to the other outputs,
-with a header line even when nothing was merged:
+with a header line even when nothing was merged, and so with only the header line without
+`-merge-identical`:
 
 | Column | Content |
 |---|---|
@@ -229,7 +237,8 @@ One row per member. Until now the list only existed as a warning in the log.
 
 A taxon with one sequence qualifies for a merge on a single identical twin. `-merge-min-seqs
 N` leaves taxa with fewer than N sequences out of the merge. The default, 1, is upstream's
-rule. A value larger than any taxon turns the merge off.
+rule. It only applies to the merge, so it requires `-merge-identical`: given alone, the run
+stops with an error rather than silently merging, or silently ignoring it.
 
 Measured on MislabelBench (GTDB r226 archaeal 16S, 2,023 sequences), on the grid (60 datasets)
 and the whole-taxon set (3) for each of the three seeds, so 63 datasets and about 3,800 injected
