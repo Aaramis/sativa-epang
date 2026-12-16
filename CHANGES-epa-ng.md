@@ -78,7 +78,10 @@ a species inside the proposed genus is not marked: the genus, where the mislabel
 all of the weight.
 
 With `-ranktest`, `HigherRankMisplacedConfidence` is NA for a sequence the final test
-re-scored, where it used to be left out and shifted the columns after it.
+re-scored, where it used to be left out and shifted the columns after it. The value is only
+computed during the leave-one-out and the final test starts from an empty list, so the column
+is NA on every row of the final `.mis` whenever the final test succeeds. It keeps its values
+only when the run falls back to the leave-one-out mislabels.
 
 ## Running the leave-one-out in steps
 
