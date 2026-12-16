@@ -170,17 +170,11 @@ class InputValidator:
                     if rank_size >= min_seqs and count > self.cfg.taxa_ident_thres * rank_size:
                       dup_ranks += [rank_id]
                 if len(dup_ranks) > 1:
-                    members = []
                     for rank_id in dup_ranks:
-                        if rank_id in self.merged_ranks:
-                            # a cluster merged again: list the taxa it was made of
-                            members += self.merged_ranks.pop(rank_id)
-                        else:
-                            self.merged_sizes[rank_id] = self.taxonomy.get_rank_seq_count(rank_id)
-                            members += [rank_id]
+                        self.merged_sizes[rank_id] = self.taxonomy.get_rank_seq_count(rank_id)
                     prefix = "__TAXCLUSTER%d__" % (len(self.merged_ranks) + 1)
                     merged_rank_id = self.taxonomy.merge_ranks(dup_ranks, prefix)
-                    self.merged_ranks[merged_rank_id] = sorted(members)
+                    self.merged_ranks[merged_rank_id] = sorted(dup_ranks)
 
         if self.verbose:
             merged_count = 0

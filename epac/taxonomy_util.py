@@ -313,10 +313,9 @@ class Taxonomy:
         while common_lvl < merge_lvl and len(set([m[common_lvl] for m in members])) == 1:
             common_lvl += 1
 
-        # named after the first member, without the marker of an earlier merge it may carry
+        # named after the first member
         first_taxon = members[0]
-        first_name = first_taxon[Taxonomy.lowest_assigned_rank_level(first_taxon)]
-        new_name = name_prefix + re.sub(r"^__TAXCLUSTER\d*__", "", first_name)
+        new_name = name_prefix + first_taxon[Taxonomy.lowest_assigned_rank_level(first_taxon)]
         new_rank = first_taxon[:common_lvl] + [Taxonomy.EMPTY_RANK] * (merge_lvl - common_lvl) + [new_name]
         # no common ancestor at all: close_taxonomy_gaps() leaves the top rank alone, and a
         # sequence without one would be dropped from the reference tree
