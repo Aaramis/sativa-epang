@@ -247,6 +247,10 @@ The members are sorted before the merge, so neither the lineage nor the name dep
 input order. When the members share no rank at all, the top rank is filled the same way,
 since a sequence without one would be left out of the reference tree.
 
+So with `-merge-identical` the `.mis` does not reproduce 0.10.5 byte for byte once taxa are
+merged: the merged taxon now sits under the common ancestor and its members are sorted. It
+reproduces the "common ancestor" runs measured below.
+
 The `parentN_` ranks are real ranks to the mislabel test. A merged sequence placed inside one
 of its members' own genera is flagged at the genus level, `parent1___TAXCLUSTER<n>__...`
 against that genus: the test goes down to the merged taxon, not only to the common ancestor.
