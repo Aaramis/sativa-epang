@@ -153,7 +153,7 @@ class InputValidator:
         self.merged_ranks = {}
         # declared size of every taxon that went into a merge, for the merged taxa table
         self.merged_sizes = {}
-        min_seqs = getattr(self.cfg, "taxa_ident_min_seqs", 1)
+        min_seqs = self.cfg.taxa_ident_min_seqs
         # sorted, so that cluster numbers do not depend on input order either
         for dup_ids in sorted([sorted(s) for s in self.dupseq_sets]):
             if len(dup_ids) > 1:
