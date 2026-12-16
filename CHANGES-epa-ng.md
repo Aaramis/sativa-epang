@@ -292,7 +292,8 @@ and relabelled are identical to sequences of the taxon they came from, so the tw
 the wrong label disappears into it. Almost none of them is found with the merge, 57% without it.
 A minimum number of sequences barely changes that, because the k relabelled sequences make a
 taxon of k sequences themselves. Turning the merge off raises recall on sequences sharing a
-wrong label from 38% to 52%, in each of the three seeds, and adds 3% flags on unmodified labels.
+wrong label from 38% to 52%, in each of the three seeds, and adds 3% flags on unmodified labels
+relative to 0.10.5 (5,290 to 5,456), 2.4% relative to `-merge-identical` (5,329).
 The same holds when only flags with a confidence of at least 0.5 are kept, as taxmarker does.
 
 Placing the merged taxon under the common ancestor changes little here, because archaeal
@@ -323,8 +324,9 @@ alarms, and filtering on it loses two thirds of the recall. It says why a flag c
 contested, not that it is wrong.
 
 `StemOnlyPlacement` is set on 998 flags on unmodified labels (18%) and on 106 injected labels
-found (5%). Leaving them out removes 1,000 flags on unmodified labels for 2.8 points of recall,
-mostly on single mislabels. Every flag it marks has a confidence of 0.510; 133 other flags
+found (5%). Leaving them out removes 1,000 flags on unmodified labels for 2.8 points of recall;
+58 of the 106 injected labels it marks are single mislabels. Every flag it marks has a
+confidence of 0.510; 132 other flags
 on unmodified labels and 10 injected ones also show 0.510 without sitting entirely on a stem.
 With `-merge-identical` the proportions are close (403 and 961 flags on unmodified labels).
 The numbers barely move at a confidence of at least 0.5.
