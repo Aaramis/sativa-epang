@@ -109,6 +109,8 @@ class LeaveOneTest:
         
         tax_code_name = self.refjson.get_taxcode()
         self.tax_code = TaxCode(tax_code_name)
+        # None for a reference built before this was recorded: the column then says NA
+        self.identical_other_taxon = self.refjson.get_identical_other_taxon()
         
         self.taxonomy = Taxonomy(prefix=EpacConfig.REF_SEQ_PREFIX, tax_map=self.origin_taxonomy)
         self.tax_common_ranks = self.taxonomy.get_common_ranks()
@@ -131,7 +133,7 @@ class LeaveOneTest:
         else:
             print("ERROR: no placements! something is definitely wrong!")
 
-    def check_seq_tax_labels(self, seq_name, orig_ranks, ranks, lws, rw_total=None):
+    def check_seq_tax_labels(self, seq_name, orig_ranks, ranks, lws, rw_total=None, stem_ranks=None):
         mis_rec = None
         
         num_common_ranks = len(self.tax_common_ranks)
@@ -151,6 +153,7 @@ class LeaveOneTest:
             mis_rec['lws'] = [1.0]
             mis_rec['conf'] = mis_rec['lws'][0]
             mis_rec['excl'] = 1.
+            mis_rec['stem'] = 0
         else:
             mislabel_lvl = -1
             min_len = min(len(orig_ranks),len(ranks))
@@ -178,6 +181,10 @@ class LeaveOneTest:
                 # inside the declared taxon (see parent_lhw_coeff).
                 declared_uid = Taxonomy.get_rank_uid(orig_ranks, mislabel_lvl)
                 mis_rec['excl'] = 1. - (rw_total or {}).get(declared_uid, 0.)
+                # the placement sits entirely on the stem of the proposed taxon, which is
+                # what makes 'conf' 0.51 (StemOnlyPlacement)
+                proposed_uid = Taxonomy.get_rank_uid(ranks, mislabel_lvl)
+                mis_rec['stem'] = 1 if proposed_uid in (stem_ranks or ()) else 0
     
         if mis_rec:
             self.mislabels.append(mis_rec)
@@ -247,9 +254,19 @@ class LeaveOneTest:
         output += ";".join(["%.3f" % conf for conf in mis_rec['lws']])
         if 'excl' in mis_rec:   # absent from the rank records, which have no declared label
             output += "\t%.3f" % mis_rec['excl']
-        if 'rank_conf' in mis_rec:
-            output += "\t%.3f" % mis_rec['rank_conf']
+            if self.cfg.ranktest:
+                # the records of the final test have none, and the columns after must stay put
+                output += "\t%.3f" % mis_rec['rank_conf'] if 'rank_conf' in mis_rec else "\tNA"
+            output += "\t" + self.identical_other_taxon_str(mis_rec['name'])
+            output += "\t%d" % mis_rec.get('stem', 0)
         return output
+
+    def identical_other_taxon_str(self, seq_name):
+        """IdenticalSeqOtherTaxon: 1 when the reference holds a sequence identical to this one
+        declared under another lineage, 0 when not, NA when the reference does not say."""
+        if self.identical_other_taxon is None:
+            return "NA"
+        return "1" if seq_name in self.identical_other_taxon else "0"
 
     def sort_mislabels(self):
         self.mislabels = sorted(self.mislabels, key=itemgetter('inv_level', 'conf', 'name'), reverse=True)
@@ -329,6 +346,7 @@ class LeaveOneTest:
                       "ProposedTaxonomyPath", "PerRankConfidence", "OriginalLabelExclusion"]
             if self.cfg.ranktest:
                 fields += ["HigherRankMisplacedConfidence"]
+            fields += ["IdenticalSeqOtherTaxon", "StemOnlyPlacement"]
             self.write_mislabels_header(fo_all, final, fields)
             for mis_rec in self.mislabels:
                 output = self.mis_rec_to_string(mis_rec)  + "\n"
@@ -393,7 +411,7 @@ class LeaveOneTest:
         for jp in jp_list:
             placements = jp.get_placement()
             for place in placements:
-                ranks, lws, _ = self.classify_seq(place)
+                ranks, lws, _, _ = self.classify_seq(place)
                 tax_path = subtree_list[subtree_count][0]
                 orig_ranks = Taxonomy.split_rank_uid(tax_path)
                 rank_level = Taxonomy.lowest_assigned_rank_level(orig_ranks)
@@ -469,11 +487,11 @@ class LeaveOneTest:
             orig_ranks =  self.taxtree_helper.get_seq_ranks_from_tree(seq_name)
 
             # get EPA tax label
-            ranks, lws, rw_total = self.classify_seq(place)
+            ranks, lws, rw_total, stem_ranks = self.classify_seq(place)
             l1out_ass[seq_name] = (ranks, lws)
             
             # check if they match
-            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total)
+            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total, stem_ranks)
             # cross-check with higher rank mislabels
             if self.cfg.ranktest and mis_rec:
                 rank_conf = 0
@@ -571,13 +589,13 @@ class LeaveOneTest:
 #            print orig_ranks
 
             # get EPA tax label
-            ranks, lws, rw_total = cl.classify_seq(place["p"])
+            ranks, lws, rw_total, stem_ranks = cl.classify_seq(place["p"])
             final_ass[seq_name] = (ranks, lws)
 
             #print seq_name, ": ", orig_ranks, "--->", ranks
 
             # check if they match
-            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total)
+            mis_rec = self.check_seq_tax_labels(seq_name, orig_ranks, ranks, lws, rw_total, stem_ranks)
 
         self.write_assignments(final_ass, final=True)
 
@@ -831,6 +849,15 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             help="""Model for the final confirmation of the suspects, as a RAxML-NG model
             string or file. GTR+G needs about 40%% less memory than GTR+FO+I+R10 on large
             trees. Default: the model of the reference, or SATIVA_EPANG_FINAL_MODEL.""")
+    parser.add_argument("-merge-identical", dest="merge_identical", action="store_true",
+            help="""Merge the taxa that share identical sequences (equal at every position of
+            the alignment, N and ? counted as gaps) into one taxon, under their common
+            ancestor, when more than 60%% of a taxon's sequences are in the set.
+            NAME.merged_taxa.tsv lists them. Off by default: the merge hides nearly all
+            the shared wrong labels that end up in a merged taxon.""")
+    parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
+            help="""With -merge-identical, taxa with fewer sequences than this are left
+            out of the merge. Requires -merge-identical. Default: 1.""")
     parser.add_argument("-fold-jobs", dest="fold_jobs", type=int, default=None,
             help="""Folds placed at once, each by its own EPA-ng sharing the threads. Each
             holds the whole reference, so memory grows with it: 1 places one fold at a
@@ -901,7 +928,12 @@ def check_args(args, parser):
               "-stage loo-tasks\n")
         sys.exit()
 
+    epa_trainer.check_merge_args(args)
+
     if args.ref_fname:
+        if args.merge_identical:
+            opts = "-merge-identical and -merge-min-seqs have" if args.merge_min_seqs is not None else "-merge-identical has"
+            print("WARNING: %s no effect with -r: the reference is already built.\n" % opts)
         if args.align_fname:
             print("WARNING: -r and -s options are mutually exclusive! Your alignment file will be ignored.\n")
         if args.taxonomy_fname:

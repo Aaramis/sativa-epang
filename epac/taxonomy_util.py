@@ -292,24 +292,41 @@ class Taxonomy:
         return self.uncorr_rank_ids.get(rank_id, rank_id)
         
     def merge_ranks(self, rank_ids, name_prefix="__TAXCLUSTER__"):
+        """Merge indistinguishable taxa into one, placed under their common ancestor.
+
+        The merged taxon keeps the level of the deepest one it replaces, and the ranks
+        between it and the common ancestor are left empty for close_taxonomy_gaps() to fill,
+        so its sequences are not tested against a genus or a family only one member has.
+        The members are sorted first: lineage and name do not depend on input order."""
         if len(rank_ids) < 2:
             return None
         
+        rank_ids = sorted(rank_ids)
         all_sid = []
         for rank_id in rank_ids:
             all_sid += self.get_rank_seqs(rank_id)
             del self.rank_seqs_map[rank_id]
         
-        first_taxon = Taxonomy.split_rank_uid(rank_ids[0])
-        merge_lvl = Taxonomy.lowest_assigned_rank_level(first_taxon)
-        new_name = name_prefix + first_taxon[merge_lvl]
-        new_rank = first_taxon[:merge_lvl] + [new_name]
+        merge_lvl = max([Taxonomy.lowest_assigned_rank_level(Taxonomy.split_rank_uid(r)) for r in rank_ids])
+        members = [Taxonomy.split_rank_uid(r, merge_lvl+1) for r in rank_ids]
+        common_lvl = 0
+        while common_lvl < merge_lvl and len(set([m[common_lvl] for m in members])) == 1:
+            common_lvl += 1
+
+        # named after the first member
+        first_taxon = members[0]
+        new_name = name_prefix + first_taxon[Taxonomy.lowest_assigned_rank_level(first_taxon)]
+        new_rank = first_taxon[:common_lvl] + [Taxonomy.EMPTY_RANK] * (merge_lvl - common_lvl) + [new_name]
+        # no common ancestor at all: close_taxonomy_gaps() leaves the top rank alone, and a
+        # sequence without one would be dropped from the reference tree
+        if common_lvl == 0 and merge_lvl > 0:
+            new_rank[0] = "parent%d_" % merge_lvl + new_name
         new_rank_id = Taxonomy.get_rank_uid(new_rank)
 
         self.rank_seqs_map[new_rank_id] = all_sid
 
         for sid in all_sid:
-            self.seq_ranks_map[sid] = new_rank
+            self.seq_ranks_map[sid] = list(new_rank)
             
         return new_rank_id
         

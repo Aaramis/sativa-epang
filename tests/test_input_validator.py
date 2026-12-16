@@ -42,11 +42,20 @@ class InputValidatorTests(unittest.TestCase):
         self.assertEqual(set(merged_ranks.popitem()[1]), set(self.expected_merges))
 
     def test_validate(self):
+        self.inval.cfg.taxa_merge_identical = True
         corr_ranks, corr_seqid, merged_ranks = self.inval.validate()
         self.assertEqual(len(merged_ranks), 1)
         merged_list = merged_ranks.popitem()[1]
         corr_merged_list = [self.inval.taxonomy.get_uncorr_rank_id(i) for i in merged_list]
         self.assertEqual(set(corr_merged_list), set(self.expected_merges))
+
+    def test_validate_no_merge_by_default(self):
+        corr_ranks, corr_seqid, merged_ranks = self.inval.validate()
+        self.assertEqual(merged_ranks, {})
+        # the duplicates keep their own lineage
+        lineages = set(self.inval.taxonomy.get_uncorr_rank_id(self.inval.taxonomy.seq_rank_id(sid))
+                       for sid in self.expected_dups)
+        self.assertEqual(lineages, set(self.expected_merges))
         
 if __name__ == '__main__':
     unittest.main()

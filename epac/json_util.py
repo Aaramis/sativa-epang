@@ -257,6 +257,13 @@ class RefJsonParser:
             self.merged_ranks = {}
         return self.merged_ranks
 
+    def get_identical_other_taxon(self):
+        """Reference IDs of the sequences identical to one under another lineage, or None
+        for a reference built before this was recorded."""
+        if "identical_other_taxon" in self.jdata:
+            return set(self.jdata["identical_other_taxon"])
+        return None
+
     def get_metadata(self):
         return self.jdata["metadata"]
         
@@ -354,6 +361,9 @@ class RefJsonBuilder:
 
     def set_merged_ranks_map(self, merged_ranks_map):
         self.jdata["merged_ranks_map"] = merged_ranks_map
+
+    def set_identical_other_taxon(self, seq_ids):
+        self.jdata["identical_other_taxon"] = seq_ids
 
     def set_metadata(self, metadata):    
         self.jdata["metadata"] = metadata

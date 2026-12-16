@@ -26,6 +26,7 @@ class InputValidator:
         self.verbose = verbose
         self.dupseq_sets = None
         self.merged_ranks = None
+        self.identical_other_taxon = set()
         self.corr_seqid = {}
         self.corr_ranks = {}
         self.gaps_trantab = str.maketrans("?N", "--")
@@ -39,7 +40,12 @@ class InputValidator:
         self.check_invalid_chars()
         
         self.check_identical_seqs()
-        self.check_identical_ranks()
+        # before any merge, so that it compares the lineages as declared
+        self.check_identical_other_taxon()
+        if self.cfg.taxa_merge_identical:
+            self.check_identical_ranks()
+        else:
+            self.merged_ranks = {}
         
         self.taxonomy.close_taxonomy_gaps()
         
@@ -128,11 +134,28 @@ class InputValidator:
                 
         return self.dupseq_count, self.dupseq_sets
 
+    def check_identical_other_taxon(self):
+        """Sequences identical to a sequence declared under another lineage (differing at any
+        rank), as reference IDs. NAME.mis reports them in its IdenticalSeqOtherTaxon column."""
+        if self.dupseq_sets is None:
+            self.check_identical_seqs()
+        self.identical_other_taxon = set()
+        for dup_ids in self.dupseq_sets:
+            if len(set(self.taxonomy.seq_rank_id(sid) for sid in dup_ids)) > 1:
+                for sid in dup_ids:
+                    ref_sid = EpacConfig.REF_SEQ_PREFIX + sid
+                    self.identical_other_taxon.add(self.corr_seqid.get(ref_sid, ref_sid))
+        return self.identical_other_taxon
+
     def check_identical_ranks(self):
         if not self.dupseq_sets:
             self.check_identical_seqs()
         self.merged_ranks = {}
-        for dup_ids in self.dupseq_sets:
+        # declared size of every taxon that went into a merge, for the merged taxa table
+        self.merged_sizes = {}
+        min_seqs = self.cfg.taxa_ident_min_seqs
+        # sorted, so that cluster numbers do not depend on input order either
+        for dup_ids in sorted([sorted(s) for s in self.dupseq_sets]):
             if len(dup_ids) > 1:
                 duprank_map = {}
                 for seq_name in dup_ids:
@@ -142,12 +165,16 @@ class InputValidator:
                     self.cfg.log.debug("Ranks sharing duplicates: %s\n", str(duprank_map))
                 dup_ranks = []
                 for rank_id, count in duprank_map.items():
-                    if count > self.cfg.taxa_ident_thres * self.taxonomy.get_rank_seq_count(rank_id):
+                    rank_size = self.taxonomy.get_rank_seq_count(rank_id)
+                    # a taxon with very few sequences qualifies on a single twin
+                    if rank_size >= min_seqs and count > self.cfg.taxa_ident_thres * rank_size:
                       dup_ranks += [rank_id]
                 if len(dup_ranks) > 1:
+                    for rank_id in dup_ranks:
+                        self.merged_sizes[rank_id] = self.taxonomy.get_rank_seq_count(rank_id)
                     prefix = "__TAXCLUSTER%d__" % (len(self.merged_ranks) + 1)
                     merged_rank_id = self.taxonomy.merge_ranks(dup_ranks, prefix)
-                    self.merged_ranks[merged_rank_id] = dup_ranks
+                    self.merged_ranks[merged_rank_id] = sorted(dup_ranks)
 
         if self.verbose:
             merged_count = 0
@@ -155,13 +182,37 @@ class InputValidator:
                 dup_ranks_str = "\n".join([Taxonomy.rank_uid_to_lineage_str(rank_id) for rank_id in dup_ranks])
                 self.cfg.log.warning("\nWARNING: Following taxa share >%.0f%% indentical sequences und thus considered indistinguishable:\n%s", self.cfg.taxa_ident_thres * 100, dup_ranks_str)
                 merged_rank_str = Taxonomy.rank_uid_to_lineage_str(merged_rank_id)
-                self.cfg.log.warning("For the purpose of mislabels identification, they were merged into one taxon:\n%s\n", merged_rank_str)
+                self.cfg.log.warning("For the purpose of mislabels identification, they were merged into one taxon under their common ancestor:\n%s\n", merged_rank_str)
                 merged_count += len(dup_ranks)
             
             if merged_count > 0:
                 self.cfg.log.warning("WARNING: %d indistinguishable taxa have been merged into %d clusters.\n", merged_count, len(self.merged_ranks))
 
         return self.merged_ranks
+
+    def merged_taxa_rows(self):
+        """One row per taxon that went into a merge: the marker of the merged taxon, its
+        lineage as the .mis reports it, the taxon's own lineage and its number of sequences.
+        Call after validate(), which fills the gaps under the common ancestor."""
+        uncorr = dict((new, old) for old, new in self.corr_ranks.items())
+        rows = []
+        for merged_rank_id in sorted(self.merged_ranks or {}):
+            sid = self.taxonomy.get_rank_seqs(merged_rank_id)[0]
+            ranks = [uncorr.get(r, r) for r in self.taxonomy.get_seq_ranks(sid)]
+            merged_path = Taxonomy.lineage_str(ranks)
+            marker = Taxonomy.lowest_assigned_rank(ranks)
+            for rank_id in self.merged_ranks[merged_rank_id]:
+                member_path = Taxonomy.rank_uid_to_lineage_str(self.taxonomy.get_uncorr_rank_id(rank_id))
+                rows.append((marker, merged_path, member_path, self.merged_sizes[rank_id]))
+        return rows
+
+    def write_merged_taxa(self, fname):
+        """The merged taxa table, written even when nothing was merged, -merge-identical
+        not given included, so that a pipeline can rely on it being there."""
+        with open(fname, "w") as fout:
+            fout.write("Marker\tMergedTaxonomyPath\tMemberTaxonomyPath\tMemberSequences\n")
+            for row in self.merged_taxa_rows():
+                fout.write("%s\t%s\t%s\t%d\n" % row)
             
     def check_tax_disbalance(self):
         # make sure we don't taxonomy "irregularities" (more than 7 ranks or missing ranks in the middle)
@@ -268,6 +319,7 @@ class RefTreeBuilder:
         self.merge_synonyms()
         self.input_validator = InputValidator(self.cfg, self.taxonomy, self.input_seqs)
         self.input_validator.validate()
+        self.input_validator.write_merged_taxa(self.cfg.out_fname("%NAME%.merged_taxa.tsv"))
         
     def build_multif_tree(self):
         c = self.cfg
@@ -622,6 +674,7 @@ class RefTreeBuilder:
         jw.set_taxcode(self.cfg.taxcode_name)
         
         jw.set_merged_ranks_map(self.input_validator.merged_ranks)
+        jw.set_identical_other_taxon(sorted(self.input_validator.identical_other_taxon))
         corr_ranks_reverse = dict((reversed(item) for item in list(self.input_validator.corr_ranks.items())))
         jw.set_corr_ranks_map(corr_ranks_reverse)
         corr_seqid_reverse = dict((reversed(item) for item in list(self.input_validator.corr_seqid.items())))
@@ -758,6 +811,15 @@ Run name of the previous (terminated) job must be specified via -n option.""")
             abort       report duplicates and exit
             skip        skip the corresponding sequences (exlude from reference)
             autofix     try to guess wich ranks should be added or removed (use with caution!)""")
+    parser.add_argument("-merge-identical", dest="merge_identical", action="store_true",
+            help="""Merge the taxa that share identical sequences (equal at every position of
+            the alignment, N and ? counted as gaps) into one taxon, under their common
+            ancestor, when more than 60%% of a taxon's sequences are in the set.
+            NAME.merged_taxa.tsv lists them. Off by default: the merge hides nearly all
+            the shared wrong labels that end up in a merged taxon.""")
+    parser.add_argument("-merge-min-seqs", dest="merge_min_seqs", type=int, default=None,
+            help="""With -merge-identical, taxa with fewer sequences than this are left
+            out of the merge. Requires -merge-identical. Default: 1.""")
     parser.add_argument("-tmpdir", dest="temp_dir", default=None,
             help="""Directory for temporary files.""")
     
@@ -769,7 +831,17 @@ Run name of the previous (terminated) job must be specified via -n option.""")
     
     return args
  
+def check_merge_args(args):
+    """-merge-min-seqs, shared with sativa.py."""
+    if args.merge_min_seqs is not None and not args.merge_identical:
+        print("ERROR: -merge-min-seqs only applies with -merge-identical\n")
+        sys.exit(1)
+    if args.merge_min_seqs is not None and args.merge_min_seqs < 1:
+        print("ERROR: -merge-min-seqs must be at least 1\n")
+        sys.exit(1)
+
 def check_args(args):
+    check_merge_args(args)
     #check if taxonomy file exists
     if not os.path.isfile(args.taxonomy_fname):
         print("ERROR: Taxonomy file not found: %s" % args.taxonomy_fname)

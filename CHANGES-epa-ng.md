@@ -19,17 +19,22 @@ whole difference is:
 |---|---|
 | `sativa.py` | `run_leave_seq_out_test()` places with EPA-ng in K folds instead of RAxML `-f O`. `run_epa_once()` runs the final confirmation on EPA-ng instead of RAxML `-f v`. Both fall back to RAxML with `SATIVA_L1O_ENGINE=raxml`. `-stage` and `-taskdir` run the leave-one-out one step at a time (below). Temporary files go to the output directory when the install directory is read only. |
 | `epac/epang_l1o.py` | New. `run_epang_l1o()` (pass 1) and `run_epang_final()` (pass 2), plus the mapping from EPA-ng edge numbers back to SATIVA's `B=` numbering, and the three staged steps `run_epang_l1o()` is built from. |
-| `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports. The classification itself is unchanged. |
-| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage` and `-taskdir`. |
+| `epac/classify_util.py` | `classify_seq()` and `assign_taxonomy_maxsum()` also return the likelihood weight each taxon received, which the `OriginalLabelExclusion` column below reports, and the taxa whose stem carries the whole placement, for `StemOnlyPlacement`. The classification itself is unchanged. |
+| `epac/json_util.py` | The refjson records the sequences identical to one declared under another lineage (`identical_other_taxon`), for the `IdenticalSeqOtherTaxon` column below. |
+| `epac/config.py` | `shutil.rmtree(..., ignore_errors=True)` when cleaning the temp directory, which otherwise races on a parallel filesystem. Carries `-stage`, `-taskdir`, `-merge-identical` and `-merge-min-seqs`. |
+| `epac/taxonomy_util.py`, `epa_trainer.py` | Taxa sharing identical sequences are merged only with `-merge-identical`. `merge_ranks()` places a merged taxon under the common ancestor of its members instead of under the first one's lineage, and `NAME.merged_taxa.tsv` lists the merged taxa. See [Merged taxa](#merged-taxa). |
 
 `epac/msa.py` is byte identical to upstream.
-`epac/taxonomy_util.py` and `epac/raxml_util.py` differ by one line each, a regex marked raw
-so python 3.12 stops warning about an invalid escape; the strings themselves are unchanged.
+`epac/raxml_util.py` differs by one line, a regex marked raw so python 3.12 stops warning
+about an invalid escape; the string itself is unchanged. `epac/taxonomy_util.py` has the same
+one-line change besides `merge_ranks()`.
 `epac/json_util.py` lets `set_binary_model()` accept a missing file, since the RAxML binary
 model it reads is not produced when EPA-ng does the placement.
 
 What matters is untouched: the decision rule, the branch labelling, the confidence
-computation and the reference tree step are upstream's.
+computation and the reference tree step are upstream's. The exceptions are the merge of taxa
+sharing identical sequences, now off by default, and where a merged taxon sits in the
+taxonomy, below.
 
 ### The OriginalLabelExclusion column
 
@@ -39,13 +44,44 @@ outside the declared taxon at the mislabelled rank, between 0 and 1.
 `Confidence` scores the taxon SATIVA proposes instead. That is a different question from how
 much the data argues against the label on the sequence, and the two come apart at the value
 that matters most. A query whose weight sits entirely on a taxon's stem is credited
-`parent_lhw_coeff` = 0.51 to the parent and 0.49 to the taxon itself, so it reports 0.51
-whether or not any weight at all falls inside the declared taxon. Verdicts pile up on that
+`parent_lhw_coeff` = 0.49 to the parent and the remaining 0.51 to the taxon itself, so it
+reports 0.51 whether or not any weight at all falls inside the declared taxon. Verdicts pile up on that
 number, and the confidence alone cannot separate them.
 
 The column does separate them, so a caller can threshold on the evidence against the label
 rather than on the confidence in its replacement. Nothing else changes: the same sequences
 are flagged, with the same proposed taxonomy and the same confidences.
+
+### More columns
+
+New columns are appended at the end of `*.mis`, after `OriginalLabelExclusion` (and after
+`HigherRankMisplacedConfidence` with `-ranktest`), so a parser reading the first columns by
+position, or any column by its header name, keeps working.
+
+| Column | Values | Meaning |
+|---|---|---|
+| `IdenticalSeqOtherTaxon` | 1, 0, NA | 1 when the reference holds a sequence identical to this one that is declared under another lineage. Identical means equal at every position of the alignment, case included, with `N` and `?` counted as gaps, so a shorter or partial copy is not identical. The whole lineage is compared, so a less resolved label (`G1;-` against `G1;S1`) is another lineage. NA for a refjson built before this was recorded. |
+| `StemOnlyPlacement` | 1, 0 | 1 when every edge carrying placement weight is a stem of the proposed taxon at the mislabelled rank, the branch joining it to its parent taxon, so that none falls inside it. |
+
+`IdenticalSeqOtherTaxon` compares the lineages as declared, before any merge, so it reads
+the same with or without `-merge-identical`. It is the same detection the merge uses. It
+marks the flags the merge could have absorbed, so a caller can report them apart; on
+MislabelBench it is also set on most real errors, so filtering on it costs most of the recall
+(see [Filtering on the new columns](#filtering-on-the-new-columns)).
+
+`StemOnlyPlacement` marks the flags whose `Confidence` is the 0.51 above: with the whole
+weight on the stem of the proposed taxon, that taxon is credited `1 - parent_lhw_coeff` of
+it whatever the data. The column records the placement itself, so a caller need not match
+on 0.51, which would break if the constant changed. A stem that crosses several ranks, as
+when a genus holds a single species, is the stem of each of them. A placement on the stem of
+a species inside the proposed genus is not marked: the genus, where the mislabel is, received
+all of the weight.
+
+With `-ranktest`, `HigherRankMisplacedConfidence` is NA for a sequence the final test
+re-scored, where it used to be left out and shifted the columns after it. The value is only
+computed during the leave-one-out and the final test starts from an empty list, so the column
+is NA on every row of the final `.mis` whenever the final test succeeds. It keeps its values
+only when the run falls back to the leave-one-out mislabels.
 
 ## Running the leave-one-out in steps
 
@@ -183,6 +219,121 @@ whole reference, so it needs up to four times as much as the other stages. Measu
 whole job at 16,000 sequences: 66 GiB with four folds at once and 17 GiB with one, which took
 1.5 times as long, as that one EPA-ng gets all the threads. `-fold-jobs 1` places one fold at
 a time.
+
+## Merged taxa
+
+Upstream SATIVA always merges taxa that share identical sequences. This fork now
+does not, unless `-merge-identical` is given (to `sativa.py` or `epa_trainer.py`): the merge
+hides nearly all the shared wrong labels that end up in a merged taxon, about a quarter of
+them on MislabelBench (measurement below). Without it every sequence
+keeps its declared lineage, and the `IdenticalSeqOtherTaxon` column of `NAME.mis` points out
+the flags that the merge would have absorbed.
+
+With `-merge-identical`, when more than 60% of a taxon's sequences are identical to
+sequences of other taxa, SATIVA considers these taxa indistinguishable and merges them into
+one before building the reference, named `__TAXCLUSTER<n>__<first member>`. Every sequence of
+the merged taxa, not only the identical ones, gets the merged taxon's lineage.
+
+Upstream placed the merged taxon under the lineage of its first member, which depends on
+input order, so a sequence could be tested under another taxon's genus or family. It now
+sits under the common ancestor of its members. It keeps the level of its deepest member,
+and the ranks in between are filled by `close_taxonomy_gaps()` as for any other gap:
+
+```
+f__Methanobacteriaceae;parent1___TAXCLUSTER1__s__Methanobacterium sp013403005;__TAXCLUSTER1__s__Methanobacterium sp013403005
+```
+
+The members are sorted before the merge, so neither the lineage nor the name depends on
+input order. When the members share no rank at all, the top rank is filled the same way,
+since a sequence without one would be left out of the reference tree.
+
+So with `-merge-identical` the `.mis` does not reproduce 0.10.5 byte for byte once taxa are
+merged: the merged taxon now sits under the common ancestor and its members are sorted. It
+reproduces the "common ancestor" runs measured below.
+
+The `parentN_` ranks are real ranks to the mislabel test. A merged sequence placed inside one
+of its members' own genera is flagged at the genus level, `parent1___TAXCLUSTER<n>__...`
+against that genus: the test goes down to the merged taxon, not only to the common ancestor.
+
+### The table
+
+Every run that builds a reference writes `NAME.merged_taxa.tsv` next to the other outputs,
+with a header line even when nothing was merged, and so with only the header line without
+`-merge-identical`:
+
+| Column | Content |
+|---|---|
+| `Marker` | name of the merged taxon, `__TAXCLUSTER<n>__<first member>` |
+| `MergedTaxonomyPath` | its lineage, as `OriginalTaxonomyPath` in `NAME.mis` reports it |
+| `MemberTaxonomyPath` | lineage of one taxon that went into it, as declared |
+| `MemberSequences` | number of sequences of that taxon |
+
+One row per member. Until now the list only existed as a warning in the log.
+
+### -merge-min-seqs
+
+A taxon with one sequence qualifies for a merge on a single identical twin. `-merge-min-seqs
+N` leaves taxa with fewer than N sequences out of the merge. The default, 1, is upstream's
+rule. It only applies to the merge, so it requires `-merge-identical`: given alone, the run
+stops with an error rather than silently merging, or silently ignoring it.
+
+Measured on MislabelBench (GTDB r226 archaeal 16S, 2,023 sequences), on the grid (60 datasets)
+and the whole-taxon set (3) for each of the three seeds, so 63 datasets and about 3,800 injected
+labels per seed. Recall is the share of injected labels flagged, at any confidence; flags on
+unmodified labels are summed over the 63 datasets, about 123,650 unmodified labels. Mean of the
+three seeds, standard deviation between seeds in brackets.
+
+| Merge | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall in merged taxa | Flags on unmodified | `__TAXCLUSTER` rows |
+|---|---|---|---|---|---|---|
+| first member's lineage (0.10.5) | 90.4% (1.7) | 37.6% (2.8) | 7.9% (0.7) | 1.4% (1.1) | 5,290 (18) | 234 |
+| common ancestor, `-merge-identical` | 90.3% (1.8) | 37.5% (3.0) | 7.9% (0.7) | 1.4% (1.1) | 5,329 (31) | 267 |
+| common ancestor, `-merge-identical -merge-min-seqs 2` | 90.6% (1.5) | 38.9% (3.4) | 7.9% (0.7) | 6.4% (2.5) | 5,389 (35) | 207 |
+| none, the default | 90.8% (1.4) | 52.1% (1.0) | 7.9% (0.7) | 57.2% (8.7) | 5,456 (80) | 0 |
+
+The merge hides the wrong labels that end up in a merged taxon. 745 to 816 injected labels per
+seed do, nearly all among the k sharing one, about 26% of those: k sequences copied from one taxon
+and relabelled are identical to sequences of the taxon they came from, so the two get merged and
+the wrong label disappears into it. Almost none of them is found with the merge, 57% without it.
+A minimum number of sequences barely changes that, because the k relabelled sequences make a
+taxon of k sequences themselves. Turning the merge off raises recall on sequences sharing a
+wrong label from 38% to 52%, in each of the three seeds, and adds 3% flags on unmodified labels
+relative to 0.10.5 (5,290 to 5,456), 2.4% relative to `-merge-identical` (5,329).
+The same holds when only flags with a confidence of at least 0.5 are kept, as taxmarker does.
+
+Placing the merged taxon under the common ancestor changes little here, because archaeal
+merges are almost all between species of one genus, where the two placements agree.
+
+The three last rows were run again with `-merge-identical` as the switch: the default, without
+it, gives the same `.mis` as `-merge-min-seqs 1000000` before, and `-merge-identical` with or
+without `-merge-min-seqs 2` the same as before, on all 190 sets (the first nine columns, byte
+for byte).
+
+### Filtering on the new columns
+
+Same runs, default (no merge), confidence at least 0: recall per kind of error, and flags on
+unmodified labels, keeping all flags or leaving out those with `IdenticalSeqOtherTaxon` or
+`StemOnlyPlacement` set. Mean of the three seeds.
+
+| Flags kept | Recall, 1 sequence | Recall, k sharing a label | Recall, whole taxon | Recall, all | Flags on unmodified |
+|---|---|---|---|---|---|
+| all | 90.8% | 52.1% | 7.9% | 58.6% | 5,456 |
+| `IdenticalSeqOtherTaxon` 0 | 41.0% | 13.3% | 7.9% | 18.5% | 4,838 |
+| `StemOnlyPlacement` 0 | 82.8% | 50.5% | 7.9% | 55.8% | 4,458 |
+| both 0 | 37.0% | 12.9% | 7.9% | 17.4% | 3,931 |
+
+`IdenticalSeqOtherTaxon` is set on 618 flags on unmodified labels (11%) and on 1,526 of the
+2,229 injected labels found (68%). On this benchmark an injected label sits on a sequence whose
+identical copies keep the true label, so the column marks real errors far more than false
+alarms, and filtering on it loses two thirds of the recall. It says why a flag can be
+contested, not that it is wrong.
+
+`StemOnlyPlacement` is set on 998 flags on unmodified labels (18%) and on 106 injected labels
+found (5%). Leaving them out removes 1,000 flags on unmodified labels for 2.8 points of recall;
+58 of the 106 injected labels it marks are single mislabels. Every flag it marks has a
+confidence of 0.510; 132 other flags
+on unmodified labels and 10 injected ones also show 0.510 without sitting entirely on a stem.
+With `-merge-identical` the proportions are close (403 and 961 flags on unmodified labels).
+The numbers barely move at a confidence of at least 0.5.
 
 ## Version
 

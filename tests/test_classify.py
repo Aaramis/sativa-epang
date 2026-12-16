@@ -86,10 +86,50 @@ class TaxClassifyHelperTests(unittest.TestCase):
         for p in parser.get_placement():
             sid = p["n"][0]
             edges = p["p"]
-            ranks, conf, _ = self.classify_helper.classify_seq(edges)
+            ranks, conf, _, _ = self.classify_helper.classify_seq(edges)
 #            for e in edges: print self.bid_tax_map[str(e[0])], e[2]
 #            print sid, "\t", ";".join(ranks) #, conf
             self.assertEqual(ranks, expected_assign_map[sid])
+
+class StemPlacementTests(unittest.TestCase):
+    # branch -> (rank id, levels between its two ends, length). "1" is the stem of genus G1,
+    # "2" a branch inside it, "3" the stem of G2, "4" the stem of species S3 whose genus G3
+    # has no other species, so it crosses both.
+    BID_TAX_MAP = {"1": ("A@@B@@G1", 1, 0.1), "2": ("A@@B@@G1", 0, 0.1),
+                   "3": ("A@@B@@G2", 1, 0.1), "4": ("A@@B@@G3@@S3", 2, 0.1)}
+
+    def setUp(self):
+        self.helper = TaxClassifyHelper(EpacClassifierConfig(), self.BID_TAX_MAP)
+
+    def classify(self, weights):
+        edges = [[bid, -100., w, 0.01, 0.01] for bid, w in weights]
+        return self.helper.classify_seq(edges)
+
+    def test_whole_weight_on_stem(self):
+        ranks, lws, rw_total, stem_ranks = self.classify([("1", 1.)])
+        self.assertEqual(ranks, ["A", "B", "G1"])
+        self.assertAlmostEqual(lws[2], 0.51)
+        self.assertEqual(stem_ranks, set(["A@@B@@G1"]))
+
+    def test_two_stem_branches_of_one_taxon(self):
+        helper = TaxClassifyHelper(EpacClassifierConfig(), dict(self.BID_TAX_MAP, **{"5": ("A@@B@@G1", 1, 0.1)}))
+        ranks, lws, rw_total, stem_ranks = helper.classify_seq([["1", -100., 0.6, 0.01, 0.01],
+                                                                ["5", -100., 0.4, 0.01, 0.01]])
+        self.assertAlmostEqual(lws[2], 0.51)
+        self.assertEqual(stem_ranks, set(["A@@B@@G1"]))
+
+    def test_weight_inside_the_taxon(self):
+        ranks, lws, rw_total, stem_ranks = self.classify([("1", 0.5), ("2", 0.5)])
+        self.assertEqual(stem_ranks, set())
+
+    def test_weight_on_two_stems(self):
+        ranks, lws, rw_total, stem_ranks = self.classify([("1", 0.6), ("3", 0.4)])
+        self.assertEqual(stem_ranks, set())
+
+    def test_stem_crossing_two_ranks(self):
+        ranks, lws, rw_total, stem_ranks = self.classify([("4", 1.)])
+        self.assertEqual(stem_ranks, set(["A@@B@@G3", "A@@B@@G3@@S3"]))
+        self.assertAlmostEqual(lws[2], 0.51)
                 
 if __name__ == '__main__':
     unittest.main()
